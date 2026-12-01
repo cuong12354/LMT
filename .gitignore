@@ -1,0 +1,20 @@
+# Build results
+bin/
+obj/
+out/
+
+# Visual Studio / IDE files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+
+# Logs & OS files
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
