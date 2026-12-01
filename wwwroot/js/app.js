@@ -1287,8 +1287,44 @@
     }
   };
 
+  // ---------- Theme (Light / Dark Mode) ----------
+  function applyTheme(theme, notify = false) {
+    const mode = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', mode);
+    localStorage.setItem('lmt_theme', mode);
+
+    const nextLabel = mode === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối';
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      btn.setAttribute('title', nextLabel);
+      btn.setAttribute('aria-label', nextLabel);
+    });
+
+    if (notify) {
+      showToast(
+        mode === 'dark' ? 'Đã bật chế độ Tối' : 'Đã bật chế độ Sáng',
+        'Giao diện đã được lưu tự động cho các lần truy cập sau.',
+        'info'
+      );
+    }
+  }
+
+  function initTheme() {
+    const current = document.documentElement.getAttribute('data-theme')
+      || localStorage.getItem('lmt_theme')
+      || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    applyTheme(current, false);
+  }
+
   // ---------- Event Bindings ----------
   function bindEvents() {
+    // Light / Dark Mode Toggle
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        applyTheme(current === 'dark' ? 'light' : 'dark', true);
+      });
+    });
+
     // Auth Tabs
     document.querySelectorAll('.auth-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
@@ -1731,6 +1767,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
     bindEvents();
     initSession();
   });

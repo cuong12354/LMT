@@ -102,11 +102,23 @@ body {
 .auth-footer { font-size: 12px; opacity: 0.65; }
 
 .auth-right {
+  position: relative;
   display: grid;
   place-items: center;
   padding: 32px;
   background: var(--bg);
 }
+
+.auth-theme-toggle {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+}
+
+.theme-toggle-btn .icon-sun { display: none; }
+.theme-toggle-btn .icon-moon { display: block; }
+html[data-theme="dark"] .theme-toggle-btn .icon-sun { display: block; color: #fbbf24; }
+html[data-theme="dark"] .theme-toggle-btn .icon-moon { display: none; }
 
 .auth-card {
   width: 100%;
@@ -1026,5 +1038,136 @@ form .modal-footer { margin: 16px -20px -20px; }
   .topbar { padding: 12px 16px; }
   .content { padding: 16px; }
   .form-row-2, .form-row-3 { grid-template-columns: 1fr; }
+}
+
+/* DARK THEME */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-2: #1e293b;
+  --border: #2d3b50;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --primary-soft: rgba(59, 130, 246, 0.16);
+  --success-soft: rgba(16, 185, 129, 0.16);
+  --warning-soft: rgba(245, 158, 11, 0.18);
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --sidebar-bg: #070c17;
+  --sidebar-hover: #162033;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="dark"] .form-group label {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] input[type="text"],
+html[data-theme="dark"] input[type="email"],
+html[data-theme="dark"] input[type="password"],
+html[data-theme="dark"] input[type="number"],
+html[data-theme="dark"] input[type="date"],
+html[data-theme="dark"] input[type="time"],
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background: #0f172a;
+  border-color: #334155;
+  color: var(--text);
+}
+
+html[data-theme="dark"] .btn-outline,
+html[data-theme="dark"] .icon-btn,
+html[data-theme="dark"] .service-chip,
+html[data-theme="dark"] .modal,
+html[data-theme="dark"] .notif-dropdown,
+html[data-theme="dark"] .timeline-room-cell,
+html[data-theme="dark"] .timeline-track {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme="dark"] .btn-outline:hover,
+html[data-theme="dark"] .icon-btn:hover {
+  background: var(--surface-2);
+  border-color: #475569;
+}
+
+html[data-theme="dark"] .timeline-hour-label,
+html[data-theme="dark"] .timeline-slot {
+  border-right-color: #1e293b;
+}
+
+html[data-theme="dark"] .timeline-track.maintenance {
+  background: repeating-linear-gradient(45deg, #111827, #111827 8px, #1e293b 8px, #1e293b 16px);
+}
+
+html[data-theme="dark"] .data-table tr:hover td {
+  background: #172133;
+}
+
+html[data-theme="dark"] .room-card.busy-highlight {
+  background: #0f172a;
+}
+
+html[data-theme="dark"] .badge-muted {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .summary-bar,
+html[data-theme="dark"] .announcement-banner {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #bfdbfe;
+}
+
+html[data-theme="dark"] .notif-item.unread {
+  background: rgba(37, 99, 235, 0.14);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+html[data-theme="dark"] .notif-msg {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .conflict-box.ok {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+html[data-theme="dark"] .conflict-box.conflict,
+html[data-theme="dark"] .alert-danger,
+html[data-theme="dark"] .conflict-mini {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+html[data-theme="dark"] .alt-room-btn {
+  background: #0f172a;
+  color: #4ade80;
+  border-color: #22c55e;
+}
+
+html[data-theme="dark"] .alt-room-btn:hover {
+  background: #16a34a;
+  color: #fff;
+}
+
+html[data-theme="dark"] .service-chip.checked {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .toast {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-left-width: 4px;
+}
+
+html[data-theme="dark"] .room-card div[style*="color:#334155"] {
+  color: #cbd5e1 !important;
 }
 
