@@ -27,9 +27,22 @@
     notifications: ['Thông báo kết quả', 'Lịch sử thông báo đặt, sửa, hủy, phê duyệt phòng họp'],
     users: ['Phân quyền người dùng', 'Quản lý tài khoản và vai trò Admin / Manager / Employee'],
     settings: ['Cài đặt trang web (No-Code)', 'Chủ hệ thống tự chỉnh sửa thương hiệu, màu sắc, giờ hoạt động, quy tắc duyệt & Email'],
+    employee: ['Không gian nhân viên', 'Lịch họp, phòng trống và công việc đặt phòng của bạn'],
   };
 
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => {
+    const el = document.getElementById(id);
+    if (el) return el;
+    return new Proxy({
+      value: '', checked: false, hidden: false, innerHTML: '', textContent: '', dataset: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      addEventListener() {}, reset() {}, appendChild() {}, remove() {}, focus() {}, click() {},
+      closest() { return null; }, className: ''
+    }, {
+      get(target, prop) { return prop in target ? target[prop] : ''; },
+      set(target, prop, value) { target[prop] = value; return true; }
+    });
+  };
 
   // ---------- Helpers ----------
   function esc(str) {
@@ -70,6 +83,19 @@
     return `${dateStr}T${timeStr}:00`;
   }
 
+  function formatVnd(amount) {
+    const num = Number(amount) || 0;
+    return `${Math.round(num).toLocaleString('vi-VN')} ₫`;
+  }
+
+  function formatVndShort(amount) {
+    const num = Number(amount) || 0;
+    if (num >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(1).replace('.0', '')} tỷ`;
+    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace('.0', '')} tr`;
+    if (num >= 1_000) return `${Math.round(num / 1_000)}k`;
+    return `${num}đ`;
+  }
+
   function statusBadge(status) {
     switch (status) {
       case 'Confirmed': return '<span class="badge badge-success">Đã xác nhận</span>';
@@ -85,13 +111,15 @@
     switch (role) {
       case 'Admin': return '<span class="badge badge-danger">Admin</span>';
       case 'Manager': return '<span class="badge badge-primary">Manager</span>';
-      default: return '<span class="badge badge-muted">Employee</span>';
+      case 'Customer': return '<span class="badge badge-success">Khách hàng</span>';
+      default: return '<span class="badge badge-muted">Nhân viên</span>';
     }
   }
 
   function roleLabel(role) {
     if (role === 'Admin') return 'Quản trị viên (Admin)';
     if (role === 'Manager') return 'Quản lý (Manager)';
+    if (role === 'Customer') return 'Khách hàng (Customer)';
     return 'Nhân viên (Employee)';
   }
 
@@ -160,11 +188,11 @@
   function showAuthScreen() {
     $('auth-screen').classList.remove('hidden');
     $('app-shell').classList.add('hidden');
+    if ($('customer-shell')) $('customer-shell').classList.add('hidden');
   }
 
   function showAppShell() {
     $('auth-screen').classList.add('hidden');
-    $('app-shell').classList.remove('hidden');
 
     const initials = (state.user.fullName || state.user.username)
       .split(' ')
@@ -173,13 +201,50 @@
       .map((s) => s[0].toUpperCase())
       .join('');
 
+    const isCustomer = state.user.role === 'Customer';
+
+    if (isCustomer) {
+      $('app-shell').classList.add('hidden');
+      $('customer-shell').classList.remove('hidden');
+      $('cust-avatar').textContent = initials || 'KH';
+      $('cust-user-name').textContent = state.user.fullName;
+      const hour = new Date().getHours();
+      const greet = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+      $('cust-hero-greeting').textContent = `${greet}, ${state.user.fullName}! Chọn không gian họp lý tưởng cho bạn`;
+      applyPublicSettings(state.settings);
+      return;
+    }
+
+    $('customer-shell').classList.add('hidden');
+    $('app-shell').classList.remove('hidden');
+
     $('user-avatar').textContent = initials || 'U';
     $('sidebar-user-name').textContent = state.user.fullName;
     $('sidebar-user-role').textContent = roleLabel(state.user.role);
 
     const isAdmin = state.user.role === 'Admin';
+    const isManager = state.user.role === 'Manager';
+    const isEmployee = state.user.role === 'Employee';
+    const isManagerOrAdmin = isAdmin || isManager;
+
     document.querySelectorAll('.admin-only').forEach((el) => {
       el.classList.toggle('hidden', !isAdmin);
+    });
+    document.querySelectorAll('.employee-only').forEach((el) => {
+      el.classList.toggle('hidden', !isEmployee);
+    });
+    document.querySelectorAll('.manager-or-admin').forEach((el) => {
+      el.classList.toggle('hidden', !isManagerOrAdmin);
+    });
+
+    if ($('nav-users-label')) {
+      $('nav-users-label').textContent = isAdmin ? 'Phân quyền người dùng' : 'Quản lý nhân viên';
+    }
+
+    // Restrict Manager role dropdowns to Employee & Customer only
+    document.querySelectorAll('.admin-role-opt').forEach((opt) => {
+      opt.hidden = !isAdmin;
+      opt.disabled = !isAdmin;
     });
   }
 
@@ -209,21 +274,25 @@
     if ($('auth-desc')) $('auth-desc').textContent = s.loginDescription || '';
     if ($('sidebar-brand-title')) $('sidebar-brand-title').textContent = s.companyName;
     if ($('sidebar-brand-sub')) $('sidebar-brand-sub').textContent = s.systemSubtitle || 'DB: SQL Server LMT';
+    if ($('cust-brand-title')) $('cust-brand-title').textContent = s.companyName;
+    if ($('cust-footer-text')) $('cust-footer-text').textContent = `${s.companyName} — ${s.systemSubtitle || 'Hệ thống đặt phòng họp trực tuyến'}`;
 
     if (s.primaryColor) {
       document.documentElement.style.setProperty('--primary', s.primaryColor);
       document.documentElement.style.setProperty('--primary-hover', s.primaryColor);
     }
 
-    const banner = $('global-announcement');
-    if (banner) {
-      if (s.announcementBanner && s.announcementBanner.trim()) {
-        banner.textContent = `📢 ${s.announcementBanner.trim()}`;
-        banner.classList.remove('hidden');
-      } else {
-        banner.classList.add('hidden');
+    ['global-announcement', 'cust-announcement'].forEach((bannerId) => {
+      const banner = $(bannerId);
+      if (banner) {
+        if (s.announcementBanner && s.announcementBanner.trim()) {
+          banner.textContent = `📢 ${s.announcementBanner.trim()}`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
       }
-    }
+    });
 
     const regTab = document.querySelector('[data-auth-tab="register"]');
     if (regTab) {
@@ -252,11 +321,18 @@
 
   async function loadInitialData() {
     const todayStr = toDateInputValue(new Date());
-    $('find-date').value = todayStr;
-    $('schedule-date').value = todayStr;
+    if ($('find-date')) $('find-date').value = todayStr;
+    if ($('schedule-date')) $('schedule-date').value = todayStr;
+    if ($('cust-find-date')) $('cust-find-date').value = todayStr;
 
     await Promise.all([loadRooms(), loadServices(), loadNotifications()]);
-    switchView('dashboard');
+
+    if (state.user?.role === 'Customer') {
+      await loadCustomerBookings();
+      switchCustomerView('cust-home');
+    } else {
+      switchView(state.user?.role === 'Employee' ? 'employee' : 'dashboard');
+    }
   }
 
   // ---------- Real-time SignalR + Fallback ----------
@@ -289,7 +365,11 @@
         state.unreadCount += 1;
         renderNotificationBadges();
         renderNotificationsDropdown();
-        if (state.currentView === 'notifications') renderNotificationsFull();
+        if (state.user?.role === 'Customer') {
+          renderCustomerNotifications();
+        } else if (state.currentView === 'notifications') {
+          renderNotificationsFull();
+        }
 
         const toastType = notif.type === 'BookingCancelled' ? 'warning' : 'success';
         showToast(notif.title, notif.message, toastType);
@@ -298,7 +378,16 @@
       conn.on('ScheduleChanged', (evt) => {
         if (evt?.action === 'SettingsChanged') loadPublicSettings();
         if (evt?.action === 'ServiceChanged') loadServices();
+        if (state.user?.role === 'Customer') {
+          loadRooms().then(() => {
+            renderCustomerRoomsGallery();
+            if (state.customerView === 'cust-home') runCustomerSearch();
+          });
+          loadCustomerBookings();
+          return;
+        }
         if (state.currentView === 'dashboard') loadDashboard();
+        if (state.currentView === 'employee') loadEmployeePage();
         if (state.currentView === 'schedule') loadBookings();
         if (state.currentView === 'rooms') loadRooms();
         if (state.currentView === 'services') loadServices();
@@ -332,7 +421,8 @@
 
   // ---------- Navigation ----------
   function switchView(view) {
-    if ((view === 'users' || view === 'settings') && state.user?.role !== 'Admin') view = 'dashboard';
+    if (view === 'settings' && state.user?.role !== 'Admin') view = 'dashboard';
+    if (view === 'users' && !['Admin', 'Manager'].includes(state.user?.role)) view = 'dashboard';
     state.currentView = view;
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -342,12 +432,17 @@
       sec.classList.toggle('hidden', sec.id !== `view-${view}`);
     });
 
-    const [title, sub] = VIEW_META[view] || [state.settings.companyName || 'LMT Meeting', ''];
+    let [title, sub] = VIEW_META[view] || [state.settings.companyName || 'LMT Meeting', ''];
+    if (view === 'users' && state.user?.role === 'Manager') {
+      title = 'Quản lý nhân viên & khách hàng';
+      sub = 'Thêm, chỉnh sửa, khóa/mở khóa và quản lý tài khoản Nhân viên & Khách hàng';
+    }
     $('page-title').textContent = title;
     $('page-subtitle').textContent = sub;
     $('sidebar').classList.remove('open');
 
     if (view === 'dashboard') loadDashboard();
+    else if (view === 'employee') loadEmployeePage();
     else if (view === 'find-room') runFindAvailableRooms();
     else if (view === 'schedule') loadBookings();
     else if (view === 'rooms') loadRooms();
@@ -357,32 +452,111 @@
     else if (view === 'settings') loadAdminSettings();
   }
 
+  // ---------- Employee Page ----------
+  async function loadEmployeePage() {
+    try {
+      const now = new Date();
+      const hour = now.getHours();
+      const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+      $('employee-greeting').textContent = `${greeting}, ${state.user.fullName}!`;
+
+      const [summary, myBookings] = await Promise.all([
+        api('/api/dashboard/summary'),
+        api('/api/bookings?mineOnly=true'),
+      ]);
+
+      const activeBookings = myBookings.filter((b) => b.status !== 'Cancelled' && new Date(b.endTime) >= now);
+      const pendingBookings = activeBookings.filter((b) => b.status === 'Pending');
+      const confirmedBookings = activeBookings.filter((b) => b.status === 'Confirmed');
+
+      $('employee-kpis').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Lịch sắp tới</div><div class="kpi-value" style="color:var(--primary)">${activeBookings.length}</div><div class="kpi-sub">Toàn bộ lịch cá nhân chưa kết thúc</div></div>
+        <div class="kpi-card"><div class="kpi-label">Đã xác nhận</div><div class="kpi-value" style="color:var(--success)">${confirmedBookings.length}</div><div class="kpi-sub">Lịch họp đã được duyệt</div></div>
+        <div class="kpi-card"><div class="kpi-label">Chờ duyệt</div><div class="kpi-value" style="color:var(--warning)">${pendingBookings.length}</div><div class="kpi-sub">Đang chờ quản trị viên xem xét</div></div>
+        <div class="kpi-card"><div class="kpi-label">Phòng đang trống</div><div class="kpi-value">${summary.availableRooms}</div><div class="kpi-sub">Trên tổng số ${summary.totalRooms} phòng họp</div></div>
+      `;
+
+      const upcoming = activeBookings.sort((a, b) => new Date(a.startTime) - new Date(b.startTime)).slice(0, 6);
+      $('employee-my-bookings').innerHTML = upcoming.length ? upcoming.map((b) => `
+        <div class="upcoming-item" onclick="window.__openBookingDetail(${b.id})">
+          <div class="upcoming-time" style="border-left:3px solid ${esc(b.roomColor)}">${formatTime(b.startTime)} - ${formatTime(b.endTime)}<small>${formatDate(b.startTime)}</small></div>
+          <div class="upcoming-main"><div class="upcoming-title">${esc(b.title)}</div><div class="upcoming-meta">${esc(b.roomName)} (${esc(b.roomCode)})</div></div>
+          ${statusBadge(b.status)}
+        </div>
+      `).join('') : '<div class="empty-state">Bạn chưa có lịch họp nào sắp diễn ra.</div>';
+
+      const availableRooms = state.rooms.filter((room) => room.status === 'Available').slice(0, 6);
+      $('employee-available-rooms').innerHTML = availableRooms.length ? availableRooms.map((room) => `
+        <div class="employee-room-card" style="border-top-color:${esc(room.colorHex)}">
+          <div class="room-status-top"><div><div class="room-code">${esc(room.code)} • ${room.capacity} chỗ</div><div class="room-name">${esc(room.name)}</div></div><span class="badge badge-success">Sẵn sàng</span></div>
+          <div class="muted">${esc(room.location)}</div>
+          <div class="employee-room-equipment">${esc(room.equipment)}</div>
+          <button class="btn btn-outline btn-sm" onclick="window.__quickBookRoom(${room.id})">Đặt phòng</button>
+        </div>
+      `).join('') : '<div class="empty-state">Hiện chưa có phòng trống.</div>';
+    } catch (err) {
+      showToast('Không thể tải trang nhân viên', err.message, 'error');
+    }
+  }
+
   // ---------- Dashboard ----------
   async function loadDashboard() {
     try {
       const data = await api('/api/dashboard/summary');
-      $('dashboard-kpis').innerHTML = `
-        <div class="kpi-card">
-          <div class="kpi-label">Phòng họp sẵn sàng</div>
-          <div class="kpi-value" style="color:var(--primary)">${data.availableRooms} / ${data.totalRooms}</div>
-          <div class="kpi-sub">${data.maintenanceRooms} phòng đang bảo trì</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Đang họp hiện tại</div>
-          <div class="kpi-value" style="color:var(--success)">${data.roomsInUseNow}</div>
-          <div class="kpi-sub">Phòng đang có cuộc họp diễn ra</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Lịch họp hôm nay</div>
-          <div class="kpi-value">${data.todayBookingsCount}</div>
-          <div class="kpi-sub">${data.pendingApprovalsCount} lịch đang chờ phê duyệt</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Lịch sắp tới của bạn</div>
-          <div class="kpi-value" style="color:#7c3aed">${data.myUpcomingCount}</div>
-          <div class="kpi-sub">Tổng ${data.totalUsers} tài khoản đang hoạt động</div>
-        </div>
-      `;
+      const revPanel = $('admin-revenue-panel');
+
+      if (state.user?.role === 'Admin' && data.revenue) {
+        const rev = data.revenue;
+        $('dashboard-kpis').innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Doanh thu tháng này</div>
+            <div class="kpi-value" style="color:var(--primary)">${formatVnd(rev.monthRevenue)}</div>
+            <div class="kpi-sub">${rev.confirmedCount} lịch đã xác nhận • ${data.todayBookingsCount} lịch hôm nay</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Doanh thu hôm nay</div>
+            <div class="kpi-value" style="color:var(--success)">${formatVnd(rev.todayRevenue)}</div>
+            <div class="kpi-sub">Phòng đang họp: ${data.roomsInUseNow} / ${data.availableRooms} sẵn sàng</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Tổng doanh thu tích lũy</div>
+            <div class="kpi-value" style="color:#0284c7">${formatVnd(rev.totalRevenue)}</div>
+            <div class="kpi-sub">Phòng: ${formatVndShort(rev.roomRevenueTotal)} • Dịch vụ: ${formatVndShort(rev.serviceRevenueTotal)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Doanh thu chờ duyệt</div>
+            <div class="kpi-value" style="color:var(--warning)">${formatVnd(rev.pendingRevenue)}</div>
+            <div class="kpi-sub">${data.pendingApprovalsCount} lịch chờ duyệt • TB ${formatVndShort(rev.avgBookingValue)}/lịch</div>
+          </div>
+        `;
+
+        revPanel.classList.remove('hidden');
+        renderAdminRevenuePanel(rev);
+      } else {
+        revPanel.classList.add('hidden');
+        $('dashboard-kpis').innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Phòng họp sẵn sàng</div>
+            <div class="kpi-value" style="color:var(--primary)">${data.availableRooms} / ${data.totalRooms}</div>
+            <div class="kpi-sub">${data.maintenanceRooms} phòng đang bảo trì</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Đang họp hiện tại</div>
+            <div class="kpi-value" style="color:var(--success)">${data.roomsInUseNow}</div>
+            <div class="kpi-sub">Phòng đang có cuộc họp diễn ra</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Lịch họp hôm nay</div>
+            <div class="kpi-value">${data.todayBookingsCount}</div>
+            <div class="kpi-sub">${data.pendingApprovalsCount} lịch đang chờ phê duyệt</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Lịch sắp tới của bạn</div>
+            <div class="kpi-value" style="color:#7c3aed">${data.myUpcomingCount}</div>
+            <div class="kpi-sub">Tổng ${data.totalUsers} tài khoản đang hoạt động</div>
+          </div>
+        `;
+      }
 
       const statusHtml = data.roomStatuses.map((item) => {
         const r = item.room;
@@ -460,9 +634,107 @@
       } else {
         pendingCard.classList.add('hidden');
       }
+
+      // Dedicated Staff Management panel right on Manager's Dashboard
+      const mgrPanel = $('manager-staff-panel');
+      if (state.user?.role === 'Manager') {
+        mgrPanel.classList.remove('hidden');
+        await loadManagerDashboardStaff();
+      } else {
+        mgrPanel.classList.add('hidden');
+      }
     } catch (err) {
       showToast('Không tải được tổng quan', err.message, 'error');
     }
+  }
+
+  function renderAdminRevenuePanel(rev) {
+    const splitBadge = $('rev-split-badge');
+    if (splitBadge) {
+      splitBadge.textContent = `Phòng ${formatVndShort(rev.roomRevenueTotal)} • Dịch vụ ${formatVndShort(rev.serviceRevenueTotal)}`;
+    }
+
+    const trend = rev.monthlyTrend || [];
+    const maxVal = Math.max(1, ...trend.map((m) => Number(m.amount) || 0));
+    $('rev-monthly-chart').innerHTML = trend.map((m) => {
+      const amt = Number(m.amount) || 0;
+      const pct = amt > 0 ? Math.max(8, Math.round((amt / maxVal) * 100)) : 3;
+      return `
+        <div class="rev-bar-col" title="${esc(m.label)}: ${formatVnd(amt)} (${m.bookingsCount} lịch)">
+          <div class="rev-bar-val">${amt > 0 ? formatVndShort(amt) : '0đ'}</div>
+          <div class="rev-bar-track">
+            <div class="rev-bar-fill" style="height:${pct}%"></div>
+          </div>
+          <div class="rev-bar-label">${esc(m.label)}</div>
+          <div class="rev-bar-count">${m.bookingsCount} lịch</div>
+        </div>
+      `;
+    }).join('');
+
+    const topRooms = rev.topRooms || [];
+    const maxRoomRev = Math.max(1, ...topRooms.map((r) => Number(r.revenue) || 0));
+    $('rev-top-rooms').innerHTML = topRooms.length ? topRooms.map((r) => {
+      const amount = Number(r.revenue) || 0;
+      const pct = amount > 0 ? Math.max(5, Math.round((amount / maxRoomRev) * 100)) : 0;
+      return `
+        <div class="rev-room-row">
+          <div class="rev-room-top">
+            <div>
+              <strong>${esc(r.roomName)}</strong>
+              <span class="muted"> (${esc(r.roomCode)} • ${formatVndShort(r.hourlyRate)}/h)</span>
+            </div>
+            <strong style="color:var(--primary)">${formatVnd(amount)}</strong>
+          </div>
+          <div class="rev-progress">
+            <div class="rev-progress-fill" style="width:${pct}%;background:${esc(r.roomColor || '#2563eb')}"></div>
+          </div>
+          <div class="muted" style="font-size:11.5px">${r.bookingsCount} lượt đặt đã xác nhận • Tổng ${r.totalHours} giờ thuê</div>
+        </div>
+      `;
+    }).join('') : '<div class="empty-state">Chưa có dữ liệu doanh thu phòng.</div>';
+  }
+
+  state.managerStaffFilter = 'All';
+
+  async function loadManagerDashboardStaff() {
+    try {
+      const staff = await api('/api/users');
+      state.users = staff;
+      renderManagerDashboardStaff();
+    } catch (err) {
+      showToast('Không tải được danh sách nhân viên', err.message, 'error');
+    }
+  }
+
+  function renderManagerDashboardStaff() {
+    const tbody = $('manager-staff-tbody');
+    const roleFilter = state.managerStaffFilter || 'All';
+    const list = (state.users || []).filter((u) => roleFilter === 'All' || u.role === roleFilter);
+    if (!list.length) {
+      const label = roleFilter === 'Customer' ? 'khách hàng' : roleFilter === 'Employee' ? 'nhân viên' : 'nhân viên hoặc khách hàng';
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Chưa có tài khoản ${label} nào.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list.map((u) => `
+      <tr>
+        <td>
+          <div style="font-weight:700">${esc(u.fullName)}</div>
+          <div class="muted">@${esc(u.username)}</div>
+        </td>
+        <td>
+          <div>${esc(u.email)}</div>
+          <div class="muted">${esc(u.department || '—')}</div>
+        </td>
+        <td>${roleBadge(u.role)}</td>
+        <td>${u.isActive ? '<span class="badge badge-success">Hoạt động</span>' : '<span class="badge badge-danger">Đã khóa</span>'}</td>
+        <td class="text-right">
+          <div style="display:inline-flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" data-edit-user="${u.id}">Sửa</button>
+            <button type="button" class="btn btn-outline btn-sm" style="color:var(--danger)" data-delete-user="${u.id}" data-delete-username="${esc(u.username)}">Xóa</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
   }
 
   // ---------- Rooms ----------
@@ -521,7 +793,7 @@
             </div>
             ${statusBadge(r.status)}
           </div>
-          <div class="muted">Sức chứa: <strong>${r.capacity} người</strong></div>
+          <div class="muted">Sức chứa: <strong>${r.capacity} người</strong> • Giá: <strong style="color:var(--primary)">${formatVnd(r.hourlyRate)}/giờ</strong></div>
           ${r.description ? `<div style="font-size:13px;color:#334155">${esc(r.description)}</div>` : ''}
           ${tags ? `<div class="equip-tags">${tags}</div>` : ''}
           <div class="room-card-footer">
@@ -597,7 +869,7 @@
                 ? '<span class="badge badge-success">Đang trống</span>'
                 : `<span class="badge badge-danger">${esc(item.reason)}</span>`}
             </div>
-            <div class="muted">Sức chứa: <strong>${r.capacity} người</strong></div>
+            <div class="muted">Sức chứa: <strong>${r.capacity} người</strong> • Giá: <strong style="color:var(--primary)">${formatVnd(r.hourlyRate)}/giờ</strong></div>
             ${tags ? `<div class="equip-tags">${tags}</div>` : ''}
             ${conflictsHtml}
             <div class="room-card-footer">
@@ -752,7 +1024,7 @@
             <button class="btn btn-outline btn-sm" onclick="window.__openBookingDetail(${b.id})">Chi tiết</button>
             ${canApproveBooking(b) ? `<button class="btn btn-success btn-sm" onclick="window.__approveBooking(${b.id})">Duyệt</button>` : ''}
             ${canModifyBooking(b) ? `<button class="btn btn-outline btn-sm" onclick="window.__editBooking(${b.id})">Sửa</button>` : ''}
-            ${canModifyBooking(b) ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Hủy</button>` : ''}
+            ${canModifyBooking(b) || canApproveBooking(b) ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Hủy</button>` : ''}
             ${state.user?.role === 'Admin' ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__deleteBooking(${b.id}, '${esc(b.title)}')">Xóa</button>` : ''}
           </div>
         </td>
@@ -824,7 +1096,7 @@
       const checked = selectedSet.has(s.name);
       return `
         <label class="service-chip ${checked ? 'checked' : ''}">
-          <input type="checkbox" value="${esc(s.name)}" ${checked ? 'checked' : ''} onchange="this.parentElement.classList.toggle('checked', this.checked)" />
+          <input type="checkbox" value="${esc(s.name)}" ${checked ? 'checked' : ''} onchange="this.parentElement.classList.toggle('checked', this.checked); window.__recalcCost && window.__recalcCost();" />
           <span>${esc(s.name)}</span>
           ${s.priceInfo ? `<small style="opacity:0.75">(${esc(s.priceInfo)})</small>` : ''}
         </label>
@@ -900,7 +1172,51 @@
     triggerConflictCheck();
   }
 
+  function updateBookingCostPreview() {
+    const box = $('booking-cost-preview');
+    if (!box) return;
+    const roomId = Number($('booking-room').value);
+    const start = $('booking-start').value;
+    const end = $('booking-end').value;
+    const attendees = Math.max(1, Number($('booking-attendees').value) || 1);
+    const room = state.rooms.find((r) => r.id === roomId);
+
+    if (!room || !start || !end || end <= start) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    const [sh, sm] = start.split(':').map(Number);
+    const [eh, em] = end.split(':').map(Number);
+    const hours = Math.max(0.25, ((eh * 60 + em) - (sh * 60 + sm)) / 60);
+    const roomFee = Math.round(hours * (Number(room.hourlyRate) || 0));
+
+    let serviceFee = 0;
+    const selectedNames = Array.from(document.querySelectorAll('#booking-services-picker input[type="checkbox"]:checked'))
+      .map((cb) => cb.value);
+
+    selectedNames.forEach((name) => {
+      const svc = state.services.find((s) => s.name === name);
+      if (svc && Number(svc.price) > 0) {
+        const perPerson = (svc.priceInfo || '').toLowerCase().includes('người');
+        serviceFee += perPerson ? Number(svc.price) * attendees : Number(svc.price);
+      }
+    });
+
+    const total = roomFee + serviceFee;
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div>
+        <strong>Ước tính chi phí:</strong>
+        Tiền phòng (${hours.toFixed(1).replace('.0', '')}h × ${formatVnd(room.hourlyRate)}): <strong>${formatVnd(roomFee)}</strong>
+        ${serviceFee > 0 ? ` + Dịch vụ: <strong>${formatVnd(serviceFee)}</strong>` : ''}
+      </div>
+      <div style="font-size:15px;font-weight:800;color:var(--primary)">Tổng: ${formatVnd(total)}</div>
+    `;
+  }
+
   function triggerConflictCheck() {
+    updateBookingCostPreview();
     clearTimeout(state.conflictTimer);
     state.conflictTimer = setTimeout(runConflictCheck, 220);
   }
@@ -969,6 +1285,7 @@
           <div class="detail-row"><span class="detail-label">Số người dự</span><span>${b.attendeesCount} / ${b.roomCapacity} chỗ</span></div>
           ${b.participants ? `<div class="detail-row"><span class="detail-label">Thành phần</span><span>${esc(b.participants)}</span></div>` : ''}
           ${b.requestedServices ? `<div class="detail-row"><span class="detail-label">Dịch vụ đi kèm</span><span>${esc(b.requestedServices)}</span></div>` : ''}
+          <div class="detail-row"><span class="detail-label">Chi phí dự kiến</span><strong style="color:var(--primary)">${formatVnd(b.totalAmount)}</strong> <span class="muted">(Phòng: ${formatVnd(b.roomFee)}${b.serviceFee > 0 ? ` + Dịch vụ: ${formatVnd(b.serviceFee)}` : ''})</span></div>
           ${b.description ? `<div class="detail-row"><span class="detail-label">Nội dung</span><span>${esc(b.description)}</span></div>` : ''}
           ${b.cancelReason ? `<div class="detail-row"><span class="detail-label">Lý do hủy</span><span style="color:var(--danger)">${esc(b.cancelReason)}</span></div>` : ''}
           <div class="detail-row"><span class="detail-label">Ngày tạo</span><span class="muted">${formatDateTime(b.createdAt)}</span></div>
@@ -1013,8 +1330,9 @@
   function renderNotificationBadges() {
     const count = state.unreadCount;
     const text = count > 99 ? '99+' : String(count);
-    ['bell-badge', 'nav-notif-badge'].forEach((id) => {
+    ['bell-badge', 'nav-notif-badge', 'cust-notif-badge'].forEach((id) => {
       const el = $(id);
+      if (!el) return;
       el.textContent = text;
       el.classList.toggle('hidden', count === 0);
     });
@@ -1063,9 +1381,9 @@
     `).join('');
   }
 
-  // ---------- Users (Admin) ----------
+  // ---------- Users / Staff Management (Admin & Manager) ----------
   async function loadUsers() {
-    if (state.user?.role !== 'Admin') return;
+    if (!['Admin', 'Manager'].includes(state.user?.role)) return;
     const search = $('filter-user-search').value.trim();
     const role = $('filter-user-role').value;
     const params = new URLSearchParams();
@@ -1079,7 +1397,10 @@
         tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Không tìm thấy tài khoản nào.</td></tr>';
         return;
       }
-      tbody.innerHTML = state.users.map((u) => `
+      const isAdmin = state.user.role === 'Admin';
+      tbody.innerHTML = state.users.map((u) => {
+        const canManage = isAdmin || u.role === 'Employee' || u.role === 'Customer';
+        return `
         <tr>
           <td>
             <div style="font-weight:700">${esc(u.fullName)}</div>
@@ -1092,18 +1413,276 @@
           <td>${roleBadge(u.role)}</td>
           <td>${u.isActive ? '<span class="badge badge-success">Hoạt động</span>' : '<span class="badge badge-danger">Đã khóa</span>'}</td>
           <td class="text-right">
-            <div style="display:inline-flex;gap:6px;">
-              <button class="btn btn-outline btn-sm" onclick="window.__editUser(${u.id})">Sửa / Phân quyền</button>
-              ${u.id !== state.user.id
-                ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__deleteUser(${u.id}, '${esc(u.username)}')">Xóa</button>`
-                : ''}
-            </div>
+            ${canManage ? `<div style="display:inline-flex;gap:6px;"><button type="button" class="btn btn-outline btn-sm" data-edit-user="${u.id}">${isAdmin ? 'Sửa / Phân quyền' : 'Sửa nhân viên'}</button>${u.id !== state.user.id ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--danger)" data-delete-user="${u.id}" data-delete-username="${esc(u.username)}">Xóa</button>` : ''}</div>` : '<span class="muted">—</span>'}
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     } catch (err) {
       showToast('Lỗi tải danh sách người dùng', err.message, 'error');
     }
+  }
+
+  // ---------- Customer Portal (Dedicated Luxury Booking UI) ----------
+  state.customerView = 'cust-home';
+  state.customerBookings = [];
+  state.customerBookingFilter = 'All';
+
+  function switchCustomerView(view) {
+    state.customerView = view;
+    document.querySelectorAll('.cust-nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.custView === view);
+    });
+    document.querySelectorAll('.cust-view').forEach((sec) => {
+      sec.classList.toggle('hidden', sec.id !== view);
+    });
+
+    if (view === 'cust-home') {
+      renderCustomerHeroStats();
+      runCustomerSearch();
+      renderCustomerServices();
+    } else if (view === 'cust-rooms') {
+      renderCustomerRoomsGallery();
+    } else if (view === 'cust-services') {
+      renderCustomerServices();
+    } else if (view === 'cust-bookings') {
+      loadCustomerBookings();
+    } else if (view === 'cust-notifs') {
+      loadNotifications().then(renderCustomerNotifications);
+    }
+  }
+
+  function renderCustomerHeroStats() {
+    const availRooms = state.rooms.filter((r) => r.status === 'Available').length;
+    const activeServices = state.services.filter((s) => s.isActive).length;
+    const openH = String(state.settings?.openHour ?? 7).padStart(2, '0');
+    const closeH = String(state.settings?.closeHour ?? 20).padStart(2, '0');
+    const upcomingCount = state.customerBookings.filter((b) => b.status !== 'Cancelled' && new Date(b.endTime) >= new Date()).length;
+
+    $('cust-hero-stats').innerHTML = `
+      <div class="cust-stat-chip">🏢 <strong>${availRooms}</strong> phòng sẵn sàng</div>
+      <div class="cust-stat-chip">✨ <strong>${activeServices}</strong> dịch vụ đi kèm</div>
+      <div class="cust-stat-chip">⏰ Giờ mở cửa: <strong>${openH}:00 – ${closeH}:00</strong></div>
+      <div class="cust-stat-chip">📅 Bạn có <strong>${upcomingCount}</strong> lịch sắp tới</div>
+    `;
+  }
+
+  function buildCustomerRoomCard(r, opts = {}) {
+    const isMaint = r.status !== 'Available';
+    const available = opts.isAvailable !== undefined ? opts.isAvailable : !isMaint;
+    const tags = (r.equipment || '').split(',').map((s) => s.trim()).filter(Boolean)
+      .map((t) => `<span class="equip-tag">${esc(t)}</span>`).join('');
+
+    const accent = r.colorHex || '#2563eb';
+    const visualBg = available
+      ? `linear-gradient(135deg, ${esc(accent)}, #0f172a)`
+      : `linear-gradient(135deg, #64748b, #334155)`;
+
+    const statusPill = isMaint
+      ? '<span class="cust-glass-pill">🔧 Đang bảo trì</span>'
+      : available
+        ? '<span class="cust-glass-pill" style="background:rgba(5,150,105,0.8)">✓ Đang trống</span>'
+        : '<span class="cust-glass-pill" style="background:rgba(220,38,38,0.8)">✕ Đã có lịch</span>';
+
+    const ctaBtn = available
+      ? (opts.date
+          ? `<button class="btn btn-primary btn-sm" onclick="window.__bookFromSearch(${r.id}, '${opts.date}', '${opts.start}', '${opts.end}', ${opts.capacity || 4})">Đặt phòng này ngay →</button>`
+          : `<button class="btn btn-primary btn-sm" onclick="window.__quickBookRoom(${r.id})">Đặt phòng ngay →</button>`)
+      : `<button class="btn btn-outline btn-sm" disabled>${isMaint ? 'Tạm bảo trì' : 'Đã kín khung giờ'}</button>`;
+
+    return `
+      <div class="cust-room-card">
+        <div class="cust-room-visual" style="background:${visualBg}">
+          <div class="cust-room-visual-top">
+            <span class="cust-glass-pill">👥 ${r.capacity} chỗ ngồi</span>
+            ${statusPill}
+          </div>
+          <div class="cust-room-visual-title">
+            <h3>${esc(r.name)}</h3>
+            <span>${esc(r.code)} • 📍 ${esc(r.location)}</span>
+          </div>
+        </div>
+        <div class="cust-room-body">
+          ${r.description ? `<p class="cust-room-desc">${esc(r.description)}</p>` : ''}
+          ${tags ? `<div class="equip-tags">${tags}</div>` : ''}
+          <div class="cust-room-cta">
+            <div>
+              <div style="font-weight:800;color:var(--primary);font-size:14.5px">${formatVnd(r.hourlyRate)}<small class="muted" style="font-weight:600">/giờ</small></div>
+              <span class="muted" style="font-size:11.5px">${available ? 'Sẵn sàng phục vụ' : esc(opts.reason || 'Không khả dụng')}</span>
+            </div>
+            ${ctaBtn}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function runCustomerSearch() {
+    const date = $('cust-find-date')?.value;
+    const start = $('cust-find-start')?.value;
+    const end = $('cust-find-end')?.value;
+    const cap = $('cust-find-cap')?.value;
+    const equip = $('cust-find-equip')?.value.trim();
+
+    if (!date || !start || !end) {
+      $('cust-search-results').innerHTML = state.rooms.map((r) => buildCustomerRoomCard(r)).join('');
+      return;
+    }
+
+    const params = new URLSearchParams({
+      startTime: buildIsoLocal(date, start),
+      endTime: buildIsoLocal(date, end),
+    });
+    if (cap) params.set('minCapacity', cap);
+    if (equip) params.set('equipment', equip);
+
+    try {
+      const data = await api(`/api/rooms/available?${params.toString()}`);
+      const summary = $('cust-search-summary');
+      summary.classList.remove('hidden');
+      summary.innerHTML = `
+        <span>Khung giờ đã chọn: <strong>${start} – ${end}</strong> ngày <strong>${formatDate(data.startTime)}</strong></span>
+        <span>Có <strong>${data.availableCount} / ${data.totalRooms}</strong> phòng trống phù hợp</span>
+      `;
+
+      const grid = $('cust-search-results');
+      if (!data.items.length) {
+        grid.innerHTML = '<div class="empty-state">Không tìm thấy phòng phù hợp với sức chứa hoặc thiết bị bạn chọn.</div>';
+        return;
+      }
+
+      grid.innerHTML = data.items
+        .map((item) => buildCustomerRoomCard(item.room, {
+          isAvailable: item.isAvailable,
+          reason: item.reason,
+          date,
+          start,
+          end,
+          capacity: Number(cap) || 4,
+        }))
+        .join('');
+    } catch (err) {
+      showToast('Lỗi tìm phòng trống', err.message, 'error');
+    }
+  }
+
+  function renderCustomerRoomsGallery() {
+    const q = ($('cust-room-search')?.value || '').trim().toLowerCase();
+    const list = state.rooms.filter((r) => {
+      if (!q) return true;
+      return r.name.toLowerCase().includes(q) ||
+        r.code.toLowerCase().includes(q) ||
+        r.location.toLowerCase().includes(q) ||
+        (r.equipment && r.equipment.toLowerCase().includes(q));
+    });
+    const grid = $('cust-rooms-gallery');
+    if (!grid) return;
+    grid.innerHTML = list.length
+      ? list.map((r) => buildCustomerRoomCard(r)).join('')
+      : '<div class="empty-state">Không tìm thấy phòng họp phù hợp.</div>';
+  }
+
+  function renderCustomerServices() {
+    const active = state.services.filter((s) => s.isActive);
+    const icons = { 'Ăn uống': '☕', 'Thiết bị': '🎥', 'Hỗ trợ': '🎧', 'Khác': '✨' };
+    const html = active.length ? active.map((s) => `
+      <div class="cust-service-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div class="cust-service-icon">${icons[s.category] || '✨'}</div>
+          <span class="badge badge-primary">${esc(s.priceInfo || 'Miễn phí')}</span>
+        </div>
+        <div style="font-size:15.5px;font-weight:800;margin-top:4px">${esc(s.name)}</div>
+        <div class="muted" style="font-weight:600">${esc(s.category)}</div>
+        ${s.description ? `<p class="cust-room-desc">${esc(s.description)}</p>` : ''}
+      </div>
+    `).join('') : '<div class="empty-state">Hiện chưa có dịch vụ đi kèm nào.</div>';
+
+    if ($('cust-home-services')) $('cust-home-services').innerHTML = active.slice(0, 3).length ? active.slice(0, 3).map((s) => `
+      <div class="cust-service-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div class="cust-service-icon">${icons[s.category] || '✨'}</div>
+          <span class="badge badge-primary">${esc(s.priceInfo || 'Miễn phí')}</span>
+        </div>
+        <div style="font-size:15.5px;font-weight:800;margin-top:4px">${esc(s.name)}</div>
+        ${s.description ? `<p class="cust-room-desc">${esc(s.description)}</p>` : ''}
+      </div>
+    `).join('') : '<div class="empty-state">Hiện chưa có dịch vụ đi kèm nào.</div>';
+
+    if ($('cust-services-full')) $('cust-services-full').innerHTML = html;
+  }
+
+  async function loadCustomerBookings() {
+    try {
+      state.customerBookings = await api('/api/bookings?mineOnly=true');
+      const upcomingCount = state.customerBookings.filter((b) => b.status !== 'Cancelled' && new Date(b.endTime) >= new Date()).length;
+      const badge = $('cust-bookings-count');
+      if (badge) {
+        badge.textContent = String(upcomingCount);
+        badge.classList.toggle('hidden', upcomingCount === 0);
+      }
+      renderCustomerHeroStats();
+      renderCustomerBookingsList();
+    } catch (err) {
+      showToast('Không tải được lịch đặt của bạn', err.message, 'error');
+    }
+  }
+
+  function renderCustomerBookingsList() {
+    const container = $('cust-bookings-list');
+    if (!container) return;
+    const filter = state.customerBookingFilter;
+    const list = state.customerBookings
+      .filter((b) => filter === 'All' || b.status === filter)
+      .sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
+
+    if (!list.length) {
+      container.innerHTML = '<div class="card empty-state">Bạn chưa có lịch đặt phòng nào ở trạng thái này. Hãy chọn một phòng đẹp và đặt ngay!</div>';
+      return;
+    }
+
+    container.innerHTML = list.map((b) => `
+      <div class="cust-ticket">
+        <div class="cust-ticket-stub">
+          <div class="cust-ticket-time">${formatTime(b.startTime)} – ${formatTime(b.endTime)}</div>
+          <div class="cust-ticket-date">${formatDate(b.startTime)}</div>
+          <div style="margin-top:4px">${statusBadge(b.status)}</div>
+        </div>
+        <div class="cust-ticket-main">
+          <div class="cust-ticket-title">${esc(b.title)}</div>
+          <div class="muted">🏢 <strong>${esc(b.roomName)}</strong> (${esc(b.roomCode)}) • 📍 ${esc(b.roomLocation)} • 👥 ${b.attendeesCount} người</div>
+          ${b.requestedServices ? `<div style="font-size:12.5px;color:var(--primary)">✨ Dịch vụ đi kèm: <strong>${esc(b.requestedServices)}</strong></div>` : ''}
+          ${b.description ? `<div class="muted">${esc(b.description)}</div>` : ''}
+          ${b.cancelReason ? `<div style="font-size:12.5px;color:var(--danger)">Lý do hủy: ${esc(b.cancelReason)}</div>` : ''}
+        </div>
+        <div class="cust-ticket-actions">
+          <button class="btn btn-outline btn-sm" onclick="window.__openBookingDetail(${b.id})">Chi tiết</button>
+          ${b.status !== 'Cancelled' ? `<button class="btn btn-outline btn-sm" onclick="window.__editBooking(${b.id})">Chỉnh sửa</button>` : ''}
+          ${b.status !== 'Cancelled' ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Hủy lịch</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderCustomerNotifications() {
+    const container = $('cust-notifs-list');
+    if (!container) return;
+    if (!state.notifications.length) {
+      container.innerHTML = '<div class="empty-state">Bạn chưa có thông báo nào.</div>';
+      return;
+    }
+    container.innerHTML = state.notifications.map((n) => `
+      <div class="notif-item ${n.isRead ? '' : 'unread'}" onclick="window.__readNotif(${n.id}, ${n.bookingId || 'null'})">
+        <span class="notif-dot"></span>
+        <div style="flex:1">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+            <div class="notif-title">${esc(n.title)}</div>
+            <span class="badge ${n.isRead ? 'badge-muted' : 'badge-primary'}">${n.isRead ? 'Đã đọc' : 'Mới'}</span>
+          </div>
+          <div class="notif-msg">${esc(n.message)}</div>
+          <div class="notif-meta"><span>${formatDateTime(n.createdAt)}</span><span>Kênh: ${esc(n.channel)}</span></div>
+        </div>
+      </div>
+    `).join('');
   }
 
   // ---------- Global Action Hooks ----------
@@ -1152,6 +1731,7 @@
       showToast('Phê duyệt thành công', 'Đã gửi thông báo kết quả cho người đặt phòng.', 'success');
       if (state.currentView === 'schedule') loadBookings();
       if (state.currentView === 'dashboard') loadDashboard();
+      if (state.currentView === 'employee') loadEmployeePage();
     } catch (err) {
       showToast('Không thể phê duyệt', err.message, 'error');
     }
@@ -1161,12 +1741,14 @@
     try {
       await api(`/api/notifications/${id}/read`, { method: 'POST' });
       await loadNotifications();
-      if (state.currentView === 'notifications') renderNotificationsFull();
-      $('notif-dropdown').classList.add('hidden');
+      if (state.user?.role === 'Customer') renderCustomerNotifications();
+      else if (state.currentView === 'notifications') renderNotificationsFull();
+      if ($('notif-dropdown')) $('notif-dropdown').classList.add('hidden');
       if (bookingId) openBookingDetail(bookingId);
     } catch { /* ignore */ }
   };
 
+  window.__recalcCost = updateBookingCostPreview;
   window.__editRoom = (id) => {
     const r = state.rooms.find((x) => x.id === id);
     if (!r) return;
@@ -1177,6 +1759,7 @@
     $('room-name').value = r.name;
     $('room-location').value = r.location;
     $('room-capacity').value = r.capacity;
+    $('room-hourly-rate').value = r.hourlyRate ?? 300000;
     $('room-status').value = r.status;
     $('room-equipment').value = r.equipment || '';
     $('room-color').value = r.colorHex || '#2563eb';
@@ -1204,6 +1787,7 @@
     $('service-id').value = s.id;
     $('service-name').value = s.name;
     $('service-category').value = s.category;
+    $('service-price-num').value = s.price ?? 0;
     $('service-price').value = s.priceInfo || '';
     $('service-desc').value = s.description || '';
     $('service-active').value = String(s.isActive);
@@ -1269,14 +1853,16 @@
     try {
       await api(`/api/users/${id}`, { method: 'DELETE' });
       showToast('Đã xóa tài khoản', username, 'success');
-      loadUsers();
+      if (state.currentView === 'users') loadUsers();
+      if (state.currentView === 'dashboard' && state.user?.role === 'Manager') loadManagerDashboardStaff();
     } catch (err) {
       if (err.data?.code === 'HAS_BOOKINGS') {
         if (confirm(`${err.message}\n\nNhấn OK để XÓA VĨNH VIỄN tài khoản "${username}" kèm toàn bộ ${err.data.bookingsCount} lịch họp của họ.`)) {
           try {
             await api(`/api/users/${id}?force=true`, { method: 'DELETE' });
             showToast('Đã xóa tài khoản & lịch liên quan', username, 'warning');
-            loadUsers();
+            if (state.currentView === 'users') loadUsers();
+            if (state.currentView === 'dashboard' && state.user?.role === 'Manager') loadManagerDashboardStaff();
           } catch (e2) {
             showToast('Không thể xóa tài khoản', e2.message, 'error');
           }
@@ -1288,7 +1874,7 @@
   };
 
   // ---------- Theme (Light / Dark Mode) ----------
-  function applyTheme(theme, notify = false) {
+  function applyTheme(theme) {
     const mode = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', mode);
     localStorage.setItem('lmt_theme', mode);
@@ -1298,21 +1884,13 @@
       btn.setAttribute('title', nextLabel);
       btn.setAttribute('aria-label', nextLabel);
     });
-
-    if (notify) {
-      showToast(
-        mode === 'dark' ? 'Đã bật chế độ Tối' : 'Đã bật chế độ Sáng',
-        'Giao diện đã được lưu tự động cho các lần truy cập sau.',
-        'info'
-      );
-    }
   }
 
   function initTheme() {
     const current = document.documentElement.getAttribute('data-theme')
       || localStorage.getItem('lmt_theme')
       || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    applyTheme(current, false);
+    applyTheme(current);
   }
 
   // ---------- Event Bindings ----------
@@ -1321,7 +1899,7 @@
     document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-        applyTheme(current === 'dark' ? 'light' : 'dark', true);
+        applyTheme(current === 'dark' ? 'light' : 'dark');
       });
     });
 
@@ -1443,6 +2021,8 @@
     // Schedule mode & filters
     document.querySelectorAll('#schedule-mode-tabs .seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+       
+
         document.querySelectorAll('#schedule-mode-tabs .seg-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         state.scheduleMode = btn.dataset.mode;
@@ -1452,7 +2032,6 @@
         loadBookings();
       });
     });
-
     const shiftDate = (days) => {
       const d = new Date($('schedule-date').value + 'T00:00:00');
       d.setDate(d.getDate() + days);
@@ -1513,9 +2092,15 @@
         }
         closeModal('modal-booking');
         await loadNotifications();
-        if (state.currentView === 'dashboard') loadDashboard();
-        if (state.currentView === 'schedule') loadBookings();
-        if (state.currentView === 'find-room') runFindAvailableRooms();
+        if (state.user?.role === 'Customer') {
+          await loadCustomerBookings();
+          if (state.customerView === 'cust-home') runCustomerSearch();
+        } else {
+          if (state.currentView === 'dashboard') loadDashboard();
+          if (state.currentView === 'employee') loadEmployeePage();
+          if (state.currentView === 'schedule') loadBookings();
+          if (state.currentView === 'find-room') runFindAvailableRooms();
+        }
       } catch (err) {
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
@@ -1535,8 +2120,14 @@
         closeModal('modal-cancel');
         showToast('Đã hủy lịch họp', 'Thông báo kết quả đã được gửi.', 'warning');
         await loadNotifications();
-        if (state.currentView === 'dashboard') loadDashboard();
-        if (state.currentView === 'schedule') loadBookings();
+        if (state.user?.role === 'Customer') {
+          await loadCustomerBookings();
+          if (state.customerView === 'cust-home') runCustomerSearch();
+        } else {
+          if (state.currentView === 'dashboard') loadDashboard();
+          if (state.currentView === 'employee') loadEmployeePage();
+          if (state.currentView === 'schedule') loadBookings();
+        }
       } catch (err) {
         showToast('Lỗi hủy lịch', err.message, 'error');
       }
@@ -1569,6 +2160,7 @@
         name: $('service-name').value.trim(),
         category: $('service-category').value,
         priceInfo: $('service-price').value.trim(),
+        price: Number($('service-price-num').value) || 0,
         description: $('service-desc').value.trim(),
         isActive: $('service-active').value === 'true',
       };
@@ -1646,6 +2238,7 @@
         name: $('room-name').value.trim(),
         location: $('room-location').value.trim(),
         capacity: Number($('room-capacity').value),
+        hourlyRate: Number($('room-hourly-rate').value) || 0,
         status: $('room-status').value,
         equipment: $('room-equipment').value.trim(),
         colorHex: $('room-color').value,
@@ -1676,16 +2269,40 @@
     });
     $('filter-user-role').addEventListener('change', loadUsers);
 
-    $('btn-add-user').addEventListener('click', () => {
+    const openAddUserModal = () => {
       $('user-form-error').classList.add('hidden');
-      $('modal-user-title').textContent = 'Tạo tài khoản mới';
+      $('modal-user-title').textContent = state.user?.role === 'Manager' ? 'Thêm nhân viên / khách hàng mới' : 'Tạo tài khoản mới';
       $('user-form').reset();
       $('user-id').value = '';
+      $('user-role').value = 'Employee';
       $('user-username').disabled = false;
       $('user-active-group').classList.add('hidden');
       $('user-password').required = true;
       $('user-password-label').textContent = 'Mật khẩu *';
       openModal('modal-user');
+    };
+    $('btn-add-user').addEventListener('click', openAddUserModal);
+    if ($('btn-mgr-quick-add-staff')) $('btn-mgr-quick-add-staff').addEventListener('click', openAddUserModal);
+    document.querySelectorAll('#mgr-staff-tabs .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mgr-staff-tabs .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.managerStaffFilter = btn.dataset.mrole;
+        renderManagerDashboardStaff();
+      });
+    });
+
+    // Delegated click handlers for Edit / Delete User (works in both Users page and Manager Dashboard)
+    document.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-user]');
+      if (editBtn) {
+        window.__editUser(Number(editBtn.dataset.editUser));
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-user]');
+      if (delBtn) {
+        window.__deleteUser(Number(delBtn.dataset.deleteUser), delBtn.dataset.deleteUsername || '');
+      }
     });
 
     $('user-form').addEventListener('submit', async (e) => {
@@ -1722,7 +2339,8 @@
           showToast('Tạo tài khoản thành công', $('user-username').value.trim(), 'success');
         }
         closeModal('modal-user');
-        loadUsers();
+        if (state.currentView === 'users') loadUsers();
+        if (state.currentView === 'dashboard' && state.user?.role === 'Manager') loadManagerDashboardStaff();
       } catch (err) {
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
@@ -1756,6 +2374,45 @@
       }
     });
 
+    // Customer Portal event bindings
+    document.querySelectorAll('[data-cust-view]').forEach((el) => {
+      el.addEventListener('click', () => switchCustomerView(el.dataset.custView));
+    });
+    if ($('cust-btn-quick-book')) $('cust-btn-quick-book').addEventListener('click', () => openBookingModal());
+    if ($('cust-btn-new-booking')) $('cust-btn-new-booking').addEventListener('click', () => openBookingModal());
+    if ($('cust-btn-logout')) $('cust-btn-logout').addEventListener('click', () => logout(true));
+    if ($('cust-btn-pass')) {
+      $('cust-btn-pass').addEventListener('click', () => {
+        $('password-form').reset();
+        $('password-form-error').classList.add('hidden');
+        openModal('modal-password');
+      });
+    }
+    if ($('cust-search-form')) {
+      $('cust-search-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        runCustomerSearch();
+      });
+    }
+    if ($('cust-room-search')) {
+      $('cust-room-search').addEventListener('input', () => renderCustomerRoomsGallery());
+    }
+    document.querySelectorAll('#cust-booking-filters .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#cust-booking-filters .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.customerBookingFilter = btn.dataset.cstatus;
+        renderCustomerBookingsList();
+      });
+    });
+    if ($('cust-btn-read-all')) {
+      $('cust-btn-read-all').addEventListener('click', async () => {
+        await api('/api/notifications/read-all', { method: 'POST' });
+        await loadNotifications();
+        renderCustomerNotifications();
+      });
+    }
+
     // Close modal buttons & backdrop click
     document.addEventListener('click', (e) => {
       const closeBtn = e.target.closest('[data-close-modal]');
@@ -1768,8 +2425,12 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     initTheme();
-    bindEvents();
     initSession();
+    try {
+      bindEvents();
+    } catch (err) {
+      console.error('Lỗi khởi tạo sự kiện giao diện:', err);
+    }
   });
 })();
 

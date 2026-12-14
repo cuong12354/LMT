@@ -44,6 +44,7 @@ public record RoomRequest(
     [Required, MaxLength(100)] string Name,
     [Required, MaxLength(100)] string Location,
     [Range(1, 500)] int Capacity,
+    [Range(0, 100000000)] decimal HourlyRate,
     [MaxLength(500)] string? Equipment,
     [MaxLength(500)] string? Description,
     [Required] string Status,
@@ -56,6 +57,7 @@ public record RoomDto(
     string Name,
     string Location,
     int Capacity,
+    decimal HourlyRate,
     string? Equipment,
     string? Description,
     string Status,
@@ -96,6 +98,9 @@ public record BookingDto(
     int AttendeesCount,
     string? Participants,
     string? RequestedServices,
+    decimal RoomFee,
+    decimal ServiceFee,
+    decimal TotalAmount,
     DateTime StartTime,
     DateTime EndTime,
     string Status,
@@ -148,6 +153,7 @@ public record MeetingServiceRequest(
     [Required, MaxLength(100)] string Name,
     [Required, MaxLength(50)] string Category,
     [MaxLength(100)] string? PriceInfo,
+    [Range(0, 100000000)] decimal Price,
     [MaxLength(500)] string? Description,
     bool IsActive
 );
@@ -157,6 +163,7 @@ public record MeetingServiceDto(
     string Name,
     string Category,
     string? PriceInfo,
+    decimal Price,
     string? Description,
     bool IsActive,
     DateTime CreatedAt

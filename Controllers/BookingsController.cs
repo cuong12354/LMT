@@ -67,7 +67,7 @@ public class BookingsController : ControllerBase
             query = query.Where(b => b.Status == status);
         }
 
-        if (mineOnly)
+        if (mineOnly || CurrentUserRole == "Customer")
         {
             query = query.Where(b => b.UserId == CurrentUserId);
         }
@@ -97,6 +97,10 @@ public class BookingsController : ControllerBase
             .FirstOrDefaultAsync(b => b.Id == id);
 
         if (booking is null) return NotFound(new { message = "Không tìm thấy lịch họp." });
+        if (CurrentUserRole == "Customer" && booking.UserId != CurrentUserId)
+        {
+            return StatusCode(403, new { message = "Bạn chỉ có thể xem chi tiết lịch đặt phòng của chính mình." });
+        }
         return Ok(BookingConflictService.ToDto(booking));
     }
 
@@ -114,6 +118,24 @@ public class BookingsController : ControllerBase
         }
 
         var result = await _conflictService.CheckConflictAsync(roomId, startTime, endTime, excludeBookingId, minCapacity);
+        if (CurrentUserRole == "Customer" && result.HasConflict)
+        {
+            var masked = result.ConflictingBookings.Select(c => c with
+            {
+                Title = "Khung giờ đã có lịch đặt",
+                Description = null,
+                Participants = null,
+                RequestedServices = null,
+                UserFullName = "Khách khác",
+                UserDepartment = ""
+            }).ToList();
+
+            return Ok(result with
+            {
+                Message = $"Phòng đã có lịch đặt trong khung giờ {masked[0].StartTime:HH:mm} - {masked[0].EndTime:HH:mm dd/MM/yyyy}. Vui lòng chọn giờ khác hoặc phòng gợi ý bên dưới.",
+                ConflictingBookings = masked
+            });
+        }
         return Ok(result);
     }
 
@@ -159,6 +181,8 @@ public class BookingsController : ControllerBase
         }
 
         var initialStatus = ResolveInitialStatus(settings.ApprovalMode);
+        var (roomFee, serviceFee, totalAmount) = await CalculateFeesAsync(
+            room, request.StartTime, request.EndTime, request.AttendeesCount, request.RequestedServices);
 
         var booking = new Booking
         {
@@ -169,6 +193,9 @@ public class BookingsController : ControllerBase
             AttendeesCount = request.AttendeesCount,
             Participants = request.Participants?.Trim(),
             RequestedServices = string.IsNullOrWhiteSpace(request.RequestedServices) ? null : request.RequestedServices.Trim(),
+            RoomFee = roomFee,
+            ServiceFee = serviceFee,
+            TotalAmount = totalAmount,
             StartTime = request.StartTime,
             EndTime = request.EndTime,
             Status = initialStatus,
@@ -208,7 +235,7 @@ public class BookingsController : ControllerBase
 
             approversQuery = CurrentUserRole == "Manager"
                 ? approversQuery.Where(u => u.Role == "Admin")
-                : approversQuery.Where(u => u.Role == "Admin" || u.Role == "Manager");
+                : approversQuery.Where(u => u.Role == "Admin" || u.Role == "Manager" || u.Role == "Employee");
 
             var approvers = await approversQuery.Select(u => u.Id).ToListAsync();
 
@@ -286,12 +313,18 @@ public class BookingsController : ControllerBase
             });
         }
 
+        var (roomFee, serviceFee, totalAmount) = await CalculateFeesAsync(
+            room, request.StartTime, request.EndTime, request.AttendeesCount, request.RequestedServices);
+
         booking.RoomId = request.RoomId;
         booking.Title = request.Title.Trim();
         booking.Description = request.Description?.Trim();
         booking.AttendeesCount = request.AttendeesCount;
         booking.Participants = request.Participants?.Trim();
         booking.RequestedServices = string.IsNullOrWhiteSpace(request.RequestedServices) ? null : request.RequestedServices.Trim();
+        booking.RoomFee = roomFee;
+        booking.ServiceFee = serviceFee;
+        booking.TotalAmount = totalAmount;
         booking.StartTime = request.StartTime;
         booking.EndTime = request.EndTime;
         booking.UpdatedAt = DateTime.Now;
@@ -334,7 +367,11 @@ public class BookingsController : ControllerBase
 
         if (booking is null) return NotFound(new { message = "Không tìm thấy lịch họp." });
 
-        if (!CanModify(booking))
+        var canApproveOrReject = (CurrentUserRole == "Admin" || CurrentUserRole == "Manager" || CurrentUserRole == "Employee")
+                                 && booking.Status == "Pending"
+                                 && booking.UserId != CurrentUserId;
+
+        if (!CanModify(booking) && !canApproveOrReject)
         {
             return StatusCode(403, new { message = "Bạn không có quyền hủy lịch họp của người khác." });
         }
@@ -380,7 +417,7 @@ public class BookingsController : ControllerBase
     }
 
     [HttpPost("{id:int}/approve")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "Admin,Manager,Employee")]
     public async Task<ActionResult<BookingDto>> Approve(int id)
     {
         var booking = await _db.Bookings
@@ -395,7 +432,7 @@ public class BookingsController : ControllerBase
             return BadRequest(new { message = "Chỉ có thể phê duyệt các lịch họp đang ở trạng thái Chờ duyệt." });
         }
 
-        if (CurrentUserRole == "Manager" && booking.UserId == CurrentUserId)
+        if ((CurrentUserRole == "Manager" || CurrentUserRole == "Employee") && booking.UserId == CurrentUserId)
         {
             return StatusCode(403, new { message = "Bạn không thể tự phê duyệt lịch họp của chính mình. Vui lòng chờ Admin phê duyệt." });
         }
@@ -438,6 +475,43 @@ public class BookingsController : ControllerBase
 
         await _notifications.BroadcastScheduleChangeAsync("BookingDeleted", id, booking.RoomId);
         return Ok(new { message = $"Đã xóa vĩnh viễn lịch họp \"{booking.Title}\"." });
+    }
+
+    private async Task<(decimal RoomFee, decimal ServiceFee, decimal TotalAmount)> CalculateFeesAsync(
+        MeetingRoom room,
+        DateTime start,
+        DateTime end,
+        int attendeesCount,
+        string? requestedServicesCsv)
+    {
+        var hours = Math.Max(0.25m, (decimal)(end - start).TotalHours);
+        var roomFee = Math.Round(hours * room.HourlyRate, 0);
+        decimal serviceFee = 0;
+
+        if (!string.IsNullOrWhiteSpace(requestedServicesCsv))
+        {
+            var names = requestedServicesCsv
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            if (names.Count > 0)
+            {
+                var matchedServices = await _db.MeetingServices
+                    .AsNoTracking()
+                    .Where(s => names.Contains(s.Name))
+                    .ToListAsync();
+
+                foreach (var svc in matchedServices)
+                {
+                    if (svc.Price <= 0) continue;
+                    var perPerson = !string.IsNullOrWhiteSpace(svc.PriceInfo) &&
+                                    svc.PriceInfo.Contains("người", StringComparison.OrdinalIgnoreCase);
+                    serviceFee += perPerson ? svc.Price * Math.Max(1, attendeesCount) : svc.Price;
+                }
+            }
+        }
+
+        return (roomFee, serviceFee, roomFee + serviceFee);
     }
 
     private string ResolveInitialStatus(string approvalMode) => approvalMode switch

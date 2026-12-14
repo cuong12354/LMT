@@ -76,8 +76,8 @@ public class AuthController : ControllerBase
             FullName = request.FullName.Trim(),
             Email = email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            Department = string.IsNullOrWhiteSpace(request.Department) ? "Nhân viên công ty" : request.Department.Trim(),
-            Role = "Employee",
+            Department = string.IsNullOrWhiteSpace(request.Department) ? "Khách hàng" : request.Department.Trim(),
+            Role = "Customer",
             IsActive = true,
             CreatedAt = DateTime.Now
         };
@@ -87,8 +87,8 @@ public class AuthController : ControllerBase
 
         await _notifications.SendToUserAsync(
             user.Id,
-            "Đăng ký tài khoản thành công",
-            $"Chào mừng {user.FullName} đến với Hệ thống Đặt Phòng Họp Công Ty LMT. Bạn có thể tìm phòng trống và đặt lịch họp ngay bây giờ.",
+            "Đăng ký tài khoản Khách hàng thành công",
+            $"Chào mừng {user.FullName} đến với hệ thống đặt phòng họp. Bạn có thể tìm phòng trống, chọn dịch vụ và đặt phòng ngay bây giờ.",
             "System",
             tryEmail: false
         );

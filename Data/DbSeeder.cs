@@ -9,9 +9,44 @@ public static class DbSeeder
     {
         // Ensure incremental schema objects exist on existing LMT database
         await db.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID('dbo.CK_Users_Role', 'C') IS NOT NULL
+            BEGIN
+                ALTER TABLE dbo.Users DROP CONSTRAINT CK_Users_Role;
+            END
+            IF OBJECT_ID('dbo.Users', 'U') IS NOT NULL
+            BEGIN
+                ALTER TABLE dbo.Users WITH CHECK ADD CONSTRAINT CK_Users_Role
+                    CHECK (Role IN (N'Admin', N'Manager', N'Employee', N'Customer'));
+            END
+
             IF COL_LENGTH('dbo.Bookings', 'RequestedServices') IS NULL
             BEGIN
                 ALTER TABLE dbo.Bookings ADD RequestedServices NVARCHAR(500) NULL;
+            END
+
+            IF COL_LENGTH('dbo.MeetingRooms', 'HourlyRate') IS NULL
+            BEGIN
+                ALTER TABLE dbo.MeetingRooms ADD HourlyRate DECIMAL(18,0) NOT NULL CONSTRAINT DF_MeetingRooms_HourlyRate DEFAULT 300000;
+            END
+
+            IF COL_LENGTH('dbo.MeetingServices', 'Price') IS NULL
+            BEGIN
+                ALTER TABLE dbo.MeetingServices ADD Price DECIMAL(18,0) NOT NULL CONSTRAINT DF_MeetingServices_Price DEFAULT 0;
+            END
+
+            IF COL_LENGTH('dbo.Bookings', 'RoomFee') IS NULL
+            BEGIN
+                ALTER TABLE dbo.Bookings ADD RoomFee DECIMAL(18,0) NOT NULL CONSTRAINT DF_Bookings_RoomFee DEFAULT 0;
+            END
+
+            IF COL_LENGTH('dbo.Bookings', 'ServiceFee') IS NULL
+            BEGIN
+                ALTER TABLE dbo.Bookings ADD ServiceFee DECIMAL(18,0) NOT NULL CONSTRAINT DF_Bookings_ServiceFee DEFAULT 0;
+            END
+
+            IF COL_LENGTH('dbo.Bookings', 'TotalAmount') IS NULL
+            BEGIN
+                ALTER TABLE dbo.Bookings ADD TotalAmount DECIMAL(18,0) NOT NULL CONSTRAINT DF_Bookings_TotalAmount DEFAULT 0;
             END
 
             IF OBJECT_ID('dbo.MeetingServices', 'U') IS NULL
@@ -224,6 +259,66 @@ public static class DbSeeder
                 });
                 await db.SaveChangesAsync();
             }
+        }
+
+        // Populate realistic hourly rates on existing rooms if still at default uniform value
+        var roomsToPrice = await db.MeetingRooms.ToListAsync();
+        var priceUpdated = false;
+        foreach (var r in roomsToPrice)
+        {
+            if (r.HourlyRate <= 0 || r.HourlyRate == 300000)
+            {
+                var rate = r.Code switch
+                {
+                    "PH-101" => 250000m,
+                    "PH-102" => 200000m,
+                    "PH-201" => 450000m,
+                    "PH-202" => 350000m,
+                    "PH-301" => 1200000m,
+                    "PH-302" => 650000m,
+                    _ => r.Capacity >= 30 ? 1000000m : (r.Capacity >= 15 ? 450000m : 250000m)
+                };
+                if (r.HourlyRate != rate)
+                {
+                    r.HourlyRate = rate;
+                    priceUpdated = true;
+                }
+            }
+        }
+        if (priceUpdated) await db.SaveChangesAsync();
+
+        // Populate default service prices on existing services
+        var svcs = await db.MeetingServices.ToListAsync();
+        var svcUpdated = false;
+        foreach (var s in svcs)
+        {
+            if (s.Price == 0 && s.Name.Contains("Teabreak", StringComparison.OrdinalIgnoreCase))
+            {
+                s.Price = 50000m;
+                svcUpdated = true;
+            }
+            else if (s.Price == 0 && s.Name.Contains("Ghi hình", StringComparison.OrdinalIgnoreCase))
+            {
+                s.Price = 200000m;
+                svcUpdated = true;
+            }
+        }
+        if (svcUpdated) await db.SaveChangesAsync();
+
+        // Backfill RoomFee / TotalAmount for existing bookings that were created before pricing fields existed
+        var bookingsToBackfill = await db.Bookings
+            .Include(b => b.Room)
+            .Where(b => b.TotalAmount == 0 && b.Room != null)
+            .ToListAsync();
+        if (bookingsToBackfill.Count > 0)
+        {
+            foreach (var b in bookingsToBackfill)
+            {
+                var hours = Math.Max(0.25m, (decimal)(b.EndTime - b.StartTime).TotalHours);
+                b.RoomFee = Math.Round(hours * b.Room!.HourlyRate, 0);
+                b.TotalAmount = b.RoomFee + b.ServiceFee;
+            }
+            await db.SaveChangesAsync();
         }
     }
 }

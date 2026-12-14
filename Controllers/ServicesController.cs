@@ -22,7 +22,7 @@ public class ServicesController : ControllerBase
     }
 
     private static MeetingServiceDto ToDto(MeetingService s) => new(
-        s.Id, s.Name, s.Category, s.PriceInfo, s.Description, s.IsActive, s.CreatedAt
+        s.Id, s.Name, s.Category, s.PriceInfo, s.Price, s.Description, s.IsActive, s.CreatedAt
     );
 
     [HttpGet]
@@ -52,7 +52,10 @@ public class ServicesController : ControllerBase
         {
             Name = request.Name.Trim(),
             Category = request.Category.Trim(),
-            PriceInfo = string.IsNullOrWhiteSpace(request.PriceInfo) ? "Miễn phí" : request.PriceInfo.Trim(),
+            PriceInfo = string.IsNullOrWhiteSpace(request.PriceInfo)
+                ? (request.Price > 0 ? $"{request.Price:N0}đ" : "Miễn phí")
+                : request.PriceInfo.Trim(),
+            Price = request.Price,
             Description = request.Description?.Trim(),
             IsActive = request.IsActive,
             CreatedAt = DateTime.Now
@@ -74,7 +77,10 @@ public class ServicesController : ControllerBase
 
         entity.Name = request.Name.Trim();
         entity.Category = request.Category.Trim();
-        entity.PriceInfo = string.IsNullOrWhiteSpace(request.PriceInfo) ? "Miễn phí" : request.PriceInfo.Trim();
+        entity.PriceInfo = string.IsNullOrWhiteSpace(request.PriceInfo)
+            ? (request.Price > 0 ? $"{request.Price:N0}đ" : "Miễn phí")
+            : request.PriceInfo.Trim();
+        entity.Price = request.Price;
         entity.Description = request.Description?.Trim();
         entity.IsActive = request.IsActive;
 

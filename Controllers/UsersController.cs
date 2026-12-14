@@ -10,7 +10,7 @@ namespace MeetingRoomBooking.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,Manager")]
 public class UsersController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -23,7 +23,11 @@ public class UsersController : ControllerBase
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private static readonly HashSet<string> AllowedRoles = new() { "Admin", "Manager", "Employee" };
+    private string CurrentUserRole => User.FindFirstValue(ClaimTypes.Role) ?? "Employee";
+    private bool IsAdmin => CurrentUserRole == "Admin";
+
+    private static readonly HashSet<string> AllRoles = new() { "Admin", "Manager", "Employee", "Customer" };
+    private static readonly HashSet<string> ManagerManageableRoles = new() { "Employee", "Customer" };
 
     private static UserDto ToDto(User u) => new(
         u.Id, u.Username, u.FullName, u.Email, u.Department, u.Role, u.IsActive, u.CreatedAt
@@ -33,6 +37,12 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<List<UserDto>>> GetAll([FromQuery] string? search, [FromQuery] string? role)
     {
         var query = _db.Users.AsNoTracking().AsQueryable();
+
+        // Manager manages Employees & Customers
+        if (!IsAdmin)
+        {
+            query = query.Where(u => u.Role == "Employee" || u.Role == "Customer");
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -56,9 +66,14 @@ public class UsersController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<UserDto>> Create([FromBody] AdminCreateUserRequest request)
     {
-        if (!AllowedRoles.Contains(request.Role))
+        if (!AllRoles.Contains(request.Role))
         {
-            return BadRequest(new { message = "Vai trò không hợp lệ. Chỉ chấp nhận: Admin, Manager, Employee." });
+            return BadRequest(new { message = "Vai trò không hợp lệ. Chỉ chấp nhận: Admin, Manager, Employee, Customer." });
+        }
+
+        if (!IsAdmin && !ManagerManageableRoles.Contains(request.Role))
+        {
+            return StatusCode(403, new { message = "Quản lý chỉ được tạo tài khoản Nhân viên (Employee) hoặc Khách hàng (Customer)." });
         }
 
         var username = request.Username.Trim();
@@ -98,9 +113,14 @@ public class UsersController : ControllerBase
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user is null) return NotFound(new { message = "Không tìm thấy người dùng." });
 
-        if (!AllowedRoles.Contains(request.Role))
+        if (!AllRoles.Contains(request.Role))
         {
             return BadRequest(new { message = "Vai trò không hợp lệ." });
+        }
+
+        if (!IsAdmin && (!ManagerManageableRoles.Contains(user.Role) || !ManagerManageableRoles.Contains(request.Role)))
+        {
+            return StatusCode(403, new { message = "Quản lý chỉ có quyền chỉnh sửa tài khoản Nhân viên (Employee) hoặc Khách hàng (Customer)." });
         }
 
         if (id == CurrentUserId && (!request.IsActive || request.Role != "Admin"))
@@ -138,7 +158,7 @@ public class UsersController : ControllerBase
             await _notifications.SendToUserAsync(
                 user.Id,
                 "Cập nhật phân quyền tài khoản",
-                $"Quản trị viên vừa cập nhật vai trò của bạn thành \"{user.Role}\". Vui lòng đăng nhập lại nếu cần cập nhật phiên làm việc.",
+                $"Vai trò tài khoản của bạn vừa được cập nhật thành \"{user.Role}\". Vui lòng đăng nhập lại để cập nhật giao diện mới.",
                 "System",
                 tryEmail: false
             );
@@ -157,6 +177,11 @@ public class UsersController : ControllerBase
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user is null) return NotFound(new { message = "Không tìm thấy người dùng." });
+
+        if (!IsAdmin && !ManagerManageableRoles.Contains(user.Role))
+        {
+            return StatusCode(403, new { message = "Quản lý chỉ có quyền xóa tài khoản Nhân viên (Employee) hoặc Khách hàng (Customer)." });
+        }
 
         var userBookings = await _db.Bookings.Where(b => b.UserId == id).ToListAsync();
         if (userBookings.Count > 0 && !force)
@@ -179,9 +204,14 @@ public class UsersController : ControllerBase
             _db.Bookings.RemoveRange(userBookings);
         }
 
+        var userNotifs = await _db.Notifications.Where(n => n.UserId == id).ToListAsync();
+        if (userNotifs.Count > 0)
+        {
+            _db.Notifications.RemoveRange(userNotifs);
+        }
+
         _db.Users.Remove(user);
         await _db.SaveChangesAsync();
         return Ok(new { message = $"Đã xóa tài khoản {user.Username}." });
     }
 }
-

@@ -96,9 +96,24 @@ public class RoomsController : ControllerBase
             .OrderBy(b => b.StartTime)
             .ToListAsync();
 
+        var isCustomer = User.IsInRole("Customer");
+
         var bookingsByRoom = overlappingBookings
             .GroupBy(b => b.RoomId)
-            .ToDictionary(g => g.Key, g => g.Select(BookingConflictService.ToDto).ToList());
+            .ToDictionary(g => g.Key, g => g.Select(b =>
+            {
+                var dto = BookingConflictService.ToDto(b);
+                if (!isCustomer) return dto;
+                return dto with
+                {
+                    Title = "Khung giờ đã được đặt",
+                    Description = null,
+                    Participants = null,
+                    RequestedServices = null,
+                    UserFullName = "Đã có lịch đặt",
+                    UserDepartment = ""
+                };
+            }).ToList());
 
         var result = rooms.Select(r =>
         {
@@ -155,6 +170,7 @@ public class RoomsController : ControllerBase
             Name = request.Name.Trim(),
             Location = request.Location.Trim(),
             Capacity = request.Capacity,
+            HourlyRate = request.HourlyRate,
             Equipment = request.Equipment?.Trim(),
             Description = request.Description?.Trim(),
             Status = request.Status,
@@ -193,6 +209,7 @@ public class RoomsController : ControllerBase
         room.Name = request.Name.Trim();
         room.Location = request.Location.Trim();
         room.Capacity = request.Capacity;
+        room.HourlyRate = request.HourlyRate;
         room.Equipment = request.Equipment?.Trim();
         room.Description = request.Description?.Trim();
         room.Status = request.Status;

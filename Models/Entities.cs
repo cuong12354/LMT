@@ -48,6 +48,8 @@ public class MeetingRoom
     [Range(1, 500)]
     public int Capacity { get; set; }
 
+    public decimal HourlyRate { get; set; } = 300000;
+
     [MaxLength(500)]
     public string? Equipment { get; set; }
 
@@ -89,6 +91,10 @@ public class Booking
 
     [MaxLength(500)]
     public string? RequestedServices { get; set; }
+
+    public decimal RoomFee { get; set; } = 0;
+    public decimal ServiceFee { get; set; } = 0;
+    public decimal TotalAmount { get; set; } = 0;
 
     public DateTime StartTime { get; set; }
     public DateTime EndTime { get; set; }
@@ -142,6 +148,8 @@ public class MeetingService
 
     [MaxLength(100)]
     public string? PriceInfo { get; set; } = "Miễn phí";
+
+    public decimal Price { get; set; } = 0;
 
     [MaxLength(500)]
     public string? Description { get; set; }

@@ -11,7 +11,7 @@
       document.documentElement.setAttribute('data-theme', theme);
     })();
   </script>
-  <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/css/app.css?v=20261214-6" />
 </head>
 <body>
   <!-- AUTH SCREEN -->
@@ -46,7 +46,7 @@
           </div>
           <div class="feature-item">
             <span class="feature-dot"></span>
-            <span>Phân quyền Admin / Manager / Employee bảo mật JWT</span>
+            <span>4 không gian riêng biệt: Admin / Quản lý / Nhân viên / Khách hàng</span>
           </div>
           <div class="feature-item">
             <span class="feature-dot"></span>
@@ -66,17 +66,17 @@
       <div class="auth-card">
         <div class="auth-tabs">
           <button type="button" class="auth-tab active" data-auth-tab="login">Đăng nhập</button>
-          <button type="button" class="auth-tab" data-auth-tab="register">Đăng ký</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">Đăng ký Khách hàng</button>
         </div>
 
         <!-- Login Form -->
         <form id="login-form" class="auth-form">
           <h2>Chào mừng trở lại</h2>
-          <p class="muted">Đăng nhập để đặt phòng và quản lý lịch họp của bạn.</p>
+          <p class="muted">Đăng nhập để vào không gian làm việc hoặc đặt phòng của bạn.</p>
 
           <div class="form-group">
             <label for="login-username">Tên đăng nhập hoặc Email</label>
-            <input id="login-username" type="text" required placeholder="vd: admin, manager, nhanvien1" autocomplete="username" />
+            <input id="login-username" type="text" required placeholder="vd: admin hoặc tài khoản của bạn" autocomplete="username" />
           </div>
 
           <div class="form-group">
@@ -98,10 +98,10 @@
           </div>
         </form>
 
-        <!-- Register Form -->
+        <!-- Register Form (Customer) -->
         <form id="register-form" class="auth-form hidden">
-          <h2>Tạo tài khoản nhân viên</h2>
-          <p class="muted">Tài khoản mới được cấp quyền Nhân viên (Employee).</p>
+          <h2>Đăng ký tài khoản Khách hàng</h2>
+          <p class="muted">Tạo tài khoản miễn phí để khám phá không gian phòng họp, dịch vụ và đặt phòng trực tuyến.</p>
 
           <div class="form-row-2">
             <div class="form-group">
@@ -115,14 +115,14 @@
           </div>
 
           <div class="form-group">
-            <label for="reg-email">Email công ty *</label>
-            <input id="reg-email" type="email" required placeholder="minh.tran@company.vn" />
+            <label for="reg-email">Email liên hệ *</label>
+            <input id="reg-email" type="email" required placeholder="minh.tran@email.com" />
           </div>
 
           <div class="form-row-2">
             <div class="form-group">
-              <label for="reg-dept">Phòng ban</label>
-              <input id="reg-dept" type="text" placeholder="Phòng Công Nghệ" />
+              <label for="reg-dept">Đơn vị / Công ty</label>
+              <input id="reg-dept" type="text" placeholder="Công ty ABC / Cá nhân" />
             </div>
             <div class="form-group">
               <label for="reg-password">Mật khẩu (≥ 6 ký tự) *</label>
@@ -132,13 +132,13 @@
 
           <div id="register-error" class="alert alert-danger hidden"></div>
 
-          <button type="submit" class="btn btn-primary btn-block" id="btn-register-submit">Đăng ký &amp; Vào hệ thống</button>
+          <button type="submit" class="btn btn-primary btn-block" id="btn-register-submit">Đăng ký &amp; Vào trang Khách hàng</button>
         </form>
       </div>
     </div>
   </div>
 
-  <!-- MAIN APP SHELL -->
+  <!-- MAIN INTERNAL APP SHELL (ADMIN / MANAGER / EMPLOYEE) -->
   <div id="app-shell" class="app-shell hidden">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
@@ -157,9 +157,19 @@
       </div>
 
       <nav class="sidebar-nav">
+        <button class="nav-item employee-only hidden" data-view="employee">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-2a8 8 0 0 1 16 0v2"></path></svg>
+          <span>Không gian nhân viên</span>
+        </button>
+
         <button class="nav-item active" data-view="dashboard">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
           <span>Tổng quan</span>
+        </button>
+
+        <button class="nav-item manager-or-admin hidden" data-view="users" id="nav-users-btn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span id="nav-users-label">Quản lý nhân viên</span>
         </button>
 
         <button class="nav-item" data-view="find-room">
@@ -186,11 +196,6 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
           <span>Thông báo</span>
           <span class="nav-badge hidden" id="nav-notif-badge">0</span>
-        </button>
-
-        <button class="nav-item admin-only hidden" data-view="users">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-          <span>Phân quyền người dùng</span>
         </button>
 
         <button class="nav-item admin-only hidden" data-view="settings">
@@ -263,9 +268,105 @@
       <main class="content">
         <div id="global-announcement" class="announcement-banner hidden"></div>
 
+        <!-- VIEW EMPLOYEE: WORKSPACE NHÂN VIÊN -->
+        <section id="view-employee" class="view hidden">
+          <div class="employee-hero">
+            <div>
+              <span class="employee-eyebrow">Cổng nhân viên nội bộ</span>
+              <h2 id="employee-greeting">Xin chào!</h2>
+              <p>Quản lý lịch họp, tìm phòng trống và đặt phòng cho công việc của bạn.</p>
+            </div>
+            <button class="btn btn-primary" data-goto="find-room">Tìm phòng trống</button>
+          </div>
+
+          <div class="kpi-grid employee-kpis" id="employee-kpis"></div>
+
+          <div class="employee-grid">
+            <div class="card">
+              <div class="card-header">
+                <div><h3>Lịch họp của tôi</h3><p class="muted">Các cuộc họp đã đặt hoặc đang chờ duyệt</p></div>
+                <button class="btn btn-outline btn-sm" data-goto="schedule">Xem tất cả</button>
+              </div>
+              <div class="upcoming-list" id="employee-my-bookings"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div><h3>Thao tác nhanh</h3><p class="muted">Các tiện ích thường dùng nhất</p></div></div>
+              <div class="employee-actions">
+                <button class="employee-action" data-goto="find-room"><span class="employee-action-icon">🔎</span><span><strong>Tìm phòng trống</strong><small>Chọn khung giờ phù hợp</small></span></button>
+                <button class="employee-action" data-goto="schedule"><span class="employee-action-icon">📅</span><span><strong>Lịch &amp; đặt phòng</strong><small>Xem lịch và tạo yêu cầu mới</small></span></button>
+                <button class="employee-action" data-goto="rooms"><span class="employee-action-icon">🏢</span><span><strong>Danh sách phòng</strong><small>Xem sức chứa và thiết bị</small></span></button>
+                <button class="employee-action" data-goto="notifications"><span class="employee-action-icon">🔔</span><span><strong>Thông báo</strong><small>Theo dõi kết quả phê duyệt</small></span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card employee-rooms-card">
+            <div class="card-header"><div><h3>Phòng họp đang sẵn sàng</h3><p class="muted">Các phòng có thể phục vụ cuộc họp ngay</p></div><button class="btn btn-outline btn-sm" data-goto="find-room">Tìm theo thời gian</button></div>
+            <div class="employee-room-grid" id="employee-available-rooms"></div>
+          </div>
+        </section>
+
         <!-- VIEW 1: DASHBOARD -->
         <section id="view-dashboard" class="view">
           <div class="kpi-grid" id="dashboard-kpis"></div>
+
+          <!-- ADMIN REVENUE ANALYTICS PANEL -->
+          <div id="admin-revenue-panel" class="revenue-grid hidden">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Biểu đồ doanh thu 6 tháng gần nhất</h3>
+                  <p class="muted">Tính theo các lịch họp đã xác nhận (Tiền thuê phòng + Dịch vụ đi kèm)</p>
+                </div>
+                <span class="badge badge-success" id="rev-split-badge">Tiền phòng &amp; Dịch vụ</span>
+              </div>
+              <div id="rev-monthly-chart" class="rev-chart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Doanh thu theo phòng họp</h3>
+                  <p class="muted">Xếp hạng hiệu quả khai thác từng phòng (VNĐ)</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="rooms">Chỉnh giá phòng</button>
+              </div>
+              <div id="rev-top-rooms" class="rev-rooms-list"></div>
+            </div>
+          </div>
+
+          <div id="manager-staff-panel" class="card hidden" style="border-left:4px solid var(--primary)">
+            <div class="card-header">
+              <div>
+                <h3>Quản lý nhân viên &amp; khách hàng</h3>
+                <p class="muted">Thêm, chỉnh sửa, khóa/mở khóa và quản lý danh sách nhân viên &amp; khách hàng</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <div class="segmented" id="mgr-staff-tabs">
+                  <button type="button" class="seg-btn active" data-mrole="All">Tất cả</button>
+                  <button type="button" class="seg-btn" data-mrole="Employee">Nhân viên</button>
+                  <button type="button" class="seg-btn" data-mrole="Customer">Khách hàng</button>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-mgr-quick-add-staff">+ Thêm nhân viên</button>
+                <button class="btn btn-outline btn-sm" data-goto="users">Xem đầy đủ →</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Nhân sự / Khách hàng</th>
+                    <th>Email &amp; Phòng ban</th>
+                    <th>Vai trò</th>
+                    <th>Trạng thái</th>
+                    <th class="text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="manager-staff-tbody"></tbody>
+              </table>
+            </div>
+          </div>
 
           <div id="dashboard-pending-card" class="card hidden" style="border-left:4px solid var(--warning)">
             <div class="card-header">
@@ -454,7 +555,7 @@
           </div>
         </section>
 
-        <!-- VIEW 6: USERS MANAGEMENT (ADMIN) -->
+        <!-- VIEW 6: USERS / STAFF MANAGEMENT (ADMIN & MANAGER) -->
         <section id="view-users" class="view hidden">
           <div class="card toolbar-card">
             <div class="toolbar-row">
@@ -462,9 +563,10 @@
                 <input type="text" id="filter-user-search" class="compact-input wide" placeholder="Tìm username, họ tên, email, phòng ban..." />
                 <select id="filter-user-role" class="compact-input">
                   <option value="All">Tất cả vai trò</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Manager">Manager</option>
-                  <option value="Employee">Employee</option>
+                  <option value="Admin" class="admin-role-opt">Admin</option>
+                  <option value="Manager" class="admin-role-opt">Manager (Quản lý)</option>
+                  <option value="Employee">Employee (Nhân viên)</option>
+                  <option value="Customer">Customer (Khách hàng)</option>
                 </select>
               </div>
               <button class="btn btn-primary" id="btn-add-user">+ Tạo tài khoản</button>
@@ -477,7 +579,7 @@
                 <thead>
                   <tr>
                     <th>Tài khoản</th>
-                    <th>Email &amp; Phòng ban</th>
+                    <th>Email &amp; Đơn vị</th>
                     <th>Vai trò</th>
                     <th>Trạng thái</th>
                     <th class="text-right">Thao tác</th>
@@ -566,8 +668,8 @@
                 <div class="form-group">
                   <label for="set-approval-mode">Quy tắc phê duyệt lịch họp</label>
                   <select id="set-approval-mode">
-                    <option value="AdminOnly">Chỉ Admin tự động xác nhận (Manager &amp; Nhân viên phải chờ duyệt)</option>
-                    <option value="AdminAndManager">Admin &amp; Manager tự động xác nhận (Nhân viên phải chờ duyệt)</option>
+                    <option value="AdminOnly">Chỉ Admin tự động xác nhận (Quản lý, Nhân viên &amp; Khách hàng chờ duyệt)</option>
+                    <option value="AdminAndManager">Admin &amp; Quản lý tự động xác nhận (Nhân viên &amp; Khách hàng chờ duyệt)</option>
                     <option value="AutoAll">Tự động xác nhận cho tất cả mọi người nếu không trùng giờ</option>
                   </select>
                 </div>
@@ -575,7 +677,7 @@
                 <div class="form-group">
                   <label class="checkbox-inline" style="margin-top:6px;">
                     <input type="checkbox" id="set-allow-register" />
-                    <span>Cho phép nhân viên tự đăng ký tài khoản ngoài trang Đăng nhập</span>
+                    <span>Cho phép khách hàng tự đăng ký tài khoản ngoài trang Đăng nhập</span>
                   </label>
                 </div>
               </div>
@@ -628,6 +730,182 @@
         </section>
       </main>
     </div>
+  </div>
+
+  <!-- CUSTOMER PORTAL SHELL (DEDICATED LUXURY BOOKING EXPERIENCE) -->
+  <div id="customer-shell" class="cust-shell hidden">
+    <header class="cust-navbar">
+      <div class="cust-nav-inner">
+        <div class="cust-brand" data-cust-view="cust-home">
+          <div class="brand-logo small">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </div>
+          <div>
+            <div class="cust-brand-name" id="cust-brand-title">LMT Meeting</div>
+            <div class="cust-brand-tag">Cổng Khách Hàng</div>
+          </div>
+        </div>
+
+        <nav class="cust-nav-links">
+          <button class="cust-nav-btn active" data-cust-view="cust-home">Khám phá &amp; Tìm phòng</button>
+          <button class="cust-nav-btn" data-cust-view="cust-rooms">Không gian phòng họp</button>
+          <button class="cust-nav-btn" data-cust-view="cust-services">Dịch vụ đi kèm</button>
+          <button class="cust-nav-btn" data-cust-view="cust-bookings">
+            Lịch đặt của tôi
+            <span class="cust-pill-count hidden" id="cust-bookings-count">0</span>
+          </button>
+          <button class="cust-nav-btn" data-cust-view="cust-notifs">
+            Thông báo
+            <span class="cust-pill-count danger hidden" id="cust-notif-badge">0</span>
+          </button>
+        </nav>
+
+        <div class="cust-nav-actions">
+          <button type="button" class="icon-btn theme-toggle-btn" data-theme-toggle title="Chuyển chế độ Sáng / Tối">
+            <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          </button>
+
+          <button type="button" class="btn btn-primary btn-sm" id="cust-btn-quick-book">+ Đặt phòng ngay</button>
+
+          <div class="cust-user-menu">
+            <div class="avatar small" id="cust-avatar">KH</div>
+            <div class="cust-user-text">
+              <div class="cust-user-name" id="cust-user-name">Khách hàng</div>
+              <div class="cust-user-links">
+                <button type="button" class="link-btn" id="cust-btn-pass">Đổi mật khẩu</button>
+                <span>•</span>
+                <button type="button" class="link-btn" style="color:var(--danger)" id="cust-btn-logout">Đăng xuất</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="cust-main">
+      <div id="cust-announcement" class="announcement-banner hidden"></div>
+
+      <!-- CUSTOMER VIEW 1: HOME & INSTANT SEARCH -->
+      <section id="cust-home" class="cust-view">
+        <div class="cust-hero">
+          <div class="cust-hero-bg"></div>
+          <div class="cust-hero-content">
+            <div class="cust-hero-badge">✨ Đặt phòng họp chuyên nghiệp • Xác nhận nhanh chóng</div>
+            <h1 id="cust-hero-greeting">Xin chào! Bạn cần tìm không gian họp nào hôm nay?</h1>
+            <p id="cust-hero-sub">Khám phá các phòng họp hiện đại, kiểm tra khung giờ trống tức thì và lựa chọn dịch vụ đi kèm phù hợp cho buổi gặp gỡ của bạn.</p>
+            <div class="cust-hero-stats" id="cust-hero-stats"></div>
+          </div>
+        </div>
+
+        <!-- Floating Search Card -->
+        <div class="cust-search-card">
+          <form id="cust-search-form" class="cust-search-grid">
+            <div class="form-group">
+              <label for="cust-find-date">Ngày họp</label>
+              <input id="cust-find-date" type="date" required />
+            </div>
+            <div class="form-group">
+              <label for="cust-find-start">Từ giờ</label>
+              <input id="cust-find-start" type="time" required value="09:00" />
+            </div>
+            <div class="form-group">
+              <label for="cust-find-end">Đến giờ</label>
+              <input id="cust-find-end" type="time" required value="10:30" />
+            </div>
+            <div class="form-group">
+              <label for="cust-find-cap">Số người</label>
+              <input id="cust-find-cap" type="number" min="1" max="500" value="4" />
+            </div>
+            <div class="form-group">
+              <label for="cust-find-equip">Thiết bị cần có</label>
+              <input id="cust-find-equip" type="text" placeholder="Máy chiếu, TV, Zoom..." />
+            </div>
+            <div class="form-group">
+              <button type="submit" class="btn btn-primary btn-block cust-search-btn">Tìm phòng trống</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="cust-search-summary" class="summary-bar hidden"></div>
+        <div id="cust-search-results" class="cust-rooms-grid"></div>
+
+        <div class="cust-section-header" style="margin-top:34px;">
+          <div>
+            <h2>Dịch vụ &amp; Tiện ích đi kèm</h2>
+            <p class="muted">Nâng tầm buổi họp của bạn với các dịch vụ hỗ trợ chuyên nghiệp</p>
+          </div>
+          <button class="btn btn-outline btn-sm" data-cust-view="cust-services">Xem tất cả →</button>
+        </div>
+        <div id="cust-home-services" class="cust-services-grid"></div>
+      </section>
+
+      <!-- CUSTOMER VIEW 2: ALL ROOMS GALLERY -->
+      <section id="cust-rooms" class="cust-view hidden">
+        <div class="cust-section-header">
+          <div>
+            <h2>Không gian phòng họp của chúng tôi</h2>
+            <p class="muted">Lựa chọn phòng họp phù hợp với quy mô và nhu cầu của buổi gặp mặt</p>
+          </div>
+          <input type="text" id="cust-room-search" class="compact-input wide" placeholder="Tìm tên phòng, tầng, thiết bị..." />
+        </div>
+        <div id="cust-rooms-gallery" class="cust-rooms-grid"></div>
+      </section>
+
+      <!-- CUSTOMER VIEW 3: SERVICES -->
+      <section id="cust-services" class="cust-view hidden">
+        <div class="cust-section-header">
+          <div>
+            <h2>Dịch vụ &amp; Tiện ích đi kèm</h2>
+            <p class="muted">Bạn có thể tick chọn trực tiếp các dịch vụ này khi đặt phòng họp</p>
+          </div>
+        </div>
+        <div id="cust-services-full" class="cust-services-grid"></div>
+      </section>
+
+      <!-- CUSTOMER VIEW 4: MY BOOKINGS (TICKET CARDS) -->
+      <section id="cust-bookings" class="cust-view hidden">
+        <div class="cust-section-header">
+          <div>
+            <h2>Lịch đặt phòng của tôi</h2>
+            <p class="muted">Theo dõi trạng thái phê duyệt, chỉnh sửa hoặc hủy lịch đặt phòng của bạn</p>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <div class="segmented" id="cust-booking-filters">
+              <button class="seg-btn active" data-cstatus="All">Tất cả</button>
+              <button class="seg-btn" data-cstatus="Pending">Chờ duyệt</button>
+              <button class="seg-btn" data-cstatus="Confirmed">Đã xác nhận</button>
+              <button class="seg-btn" data-cstatus="Cancelled">Đã hủy</button>
+            </div>
+            <button class="btn btn-primary btn-sm" id="cust-btn-new-booking">+ Đặt lịch mới</button>
+          </div>
+        </div>
+        <div id="cust-bookings-list" class="cust-tickets-list"></div>
+      </section>
+
+      <!-- CUSTOMER VIEW 5: NOTIFICATIONS -->
+      <section id="cust-notifs" class="cust-view hidden">
+        <div class="cust-section-header">
+          <div>
+            <h2>Thông báo của bạn</h2>
+            <p class="muted">Cập nhật kết quả đặt phòng, phê duyệt và thay đổi lịch họp theo thời gian thực</p>
+          </div>
+          <button class="btn btn-outline btn-sm" id="cust-btn-read-all">Đánh dấu tất cả đã đọc</button>
+        </div>
+        <div class="card">
+          <div id="cust-notifs-list" class="notifications-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="cust-footer">
+      <span id="cust-footer-text">LMT Meeting — Hệ thống đặt phòng họp trực tuyến</span>
+    </footer>
   </div>
 
   <!-- MODAL: CREATE / EDIT BOOKING -->
@@ -683,6 +961,8 @@
           <label>Dịch vụ &amp; tiện ích đi kèm (tùy chọn)</label>
           <div id="booking-services-picker" class="services-picker"></div>
         </div>
+
+        <div id="booking-cost-preview" class="cost-preview-box hidden"></div>
 
         <div class="form-group">
           <label for="booking-desc">Nội dung / Ghi chú chuẩn bị</label>
@@ -742,7 +1022,7 @@
       </div>
       <form id="room-form" class="modal-body">
         <input type="hidden" id="room-id" />
-        <div class="form-row-2">
+        <div class="form-row-3">
           <div class="form-group">
             <label for="room-code">Mã phòng *</label>
             <input id="room-code" type="text" required maxlength="20" placeholder="vd: PH-401" />
@@ -750,6 +1030,10 @@
           <div class="form-group">
             <label for="room-capacity">Sức chứa (người) *</label>
             <input id="room-capacity" type="number" required min="1" max="500" value="10" />
+          </div>
+          <div class="form-group">
+            <label for="room-hourly-rate">Giá thuê (VNĐ/giờ) *</label>
+            <input id="room-hourly-rate" type="number" required min="0" step="10000" value="300000" />
           </div>
         </div>
         <div class="form-group">
@@ -792,7 +1076,7 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD / EDIT USER (ADMIN) -->
+  <!-- MODAL: ADD / EDIT USER (ADMIN & MANAGER) -->
   <div class="modal-backdrop hidden" id="modal-user">
     <div class="modal">
       <div class="modal-header">
@@ -817,7 +1101,7 @@
             <input id="user-email" type="email" required maxlength="150" />
           </div>
           <div class="form-group">
-            <label for="user-dept">Phòng ban</label>
+            <label for="user-dept">Phòng ban / Đơn vị</label>
             <input id="user-dept" type="text" maxlength="100" />
           </div>
         </div>
@@ -826,8 +1110,9 @@
             <label for="user-role">Vai trò (Phân quyền) *</label>
             <select id="user-role" required>
               <option value="Employee">Employee (Nhân viên)</option>
-              <option value="Manager">Manager (Quản lý)</option>
-              <option value="Admin">Admin (Quản trị viên)</option>
+              <option value="Customer">Customer (Khách hàng)</option>
+              <option value="Manager" class="admin-role-opt">Manager (Quản lý)</option>
+              <option value="Admin" class="admin-role-opt">Admin (Quản trị viên)</option>
             </select>
           </div>
           <div class="form-group" id="user-active-group">
@@ -864,7 +1149,7 @@
           <label for="service-name">Tên dịch vụ / tiện ích *</label>
           <input id="service-name" type="text" required maxlength="100" placeholder="vd: Teabreak bánh ngọt & trái cây" />
         </div>
-        <div class="form-row-2">
+        <div class="form-row-3">
           <div class="form-group">
             <label for="service-category">Nhóm dịch vụ *</label>
             <select id="service-category" required>
@@ -875,8 +1160,12 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="service-price">Chi phí / Ghi chú giá</label>
-            <input id="service-price" type="text" maxlength="100" placeholder="vd: Miễn phí hoặc 50.000đ/người" />
+            <label for="service-price-num">Đơn giá (VNĐ) *</label>
+            <input id="service-price-num" type="number" min="0" step="5000" value="0" required />
+          </div>
+          <div class="form-group">
+            <label for="service-price">Hiển thị giá</label>
+            <input id="service-price" type="text" maxlength="100" placeholder="vd: Miễn phí hoặc 50.000đ / người" />
           </div>
         </div>
         <div class="form-group">
@@ -929,7 +1218,6 @@
 
   <!-- SignalR Browser Client (falls back gracefully to polling if offline) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js" defer></script>
-  <script src="/js/app.js" defer></script>
+  <script src="/js/app.js?v=20261214-6" defer></script>
 </body>
 </html>
-
