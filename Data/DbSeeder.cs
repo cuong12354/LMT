@@ -7,8 +7,10 @@ public static class DbSeeder
 {
     public static async Task SeedAsync(AppDbContext db)
     {
-        // Ensure incremental schema objects exist on existing LMT database
-        await db.Database.ExecuteSqlRawAsync(@"
+        if (db.Database.IsSqlServer())
+        {
+            // Ensure incremental schema objects exist on existing LMT SQL Server database
+            await db.Database.ExecuteSqlRawAsync(@"
             IF OBJECT_ID('dbo.CK_Users_Role', 'C') IS NOT NULL
             BEGIN
                 ALTER TABLE dbo.Users DROP CONSTRAINT CK_Users_Role;
@@ -27,11 +29,6 @@ public static class DbSeeder
             IF COL_LENGTH('dbo.MeetingRooms', 'HourlyRate') IS NULL
             BEGIN
                 ALTER TABLE dbo.MeetingRooms ADD HourlyRate DECIMAL(18,0) NOT NULL CONSTRAINT DF_MeetingRooms_HourlyRate DEFAULT 300000;
-            END
-
-            IF COL_LENGTH('dbo.MeetingServices', 'Price') IS NULL
-            BEGIN
-                ALTER TABLE dbo.MeetingServices ADD Price DECIMAL(18,0) NOT NULL CONSTRAINT DF_MeetingServices_Price DEFAULT 0;
             END
 
             IF COL_LENGTH('dbo.Bookings', 'RoomFee') IS NULL
@@ -56,10 +53,16 @@ public static class DbSeeder
                     Name NVARCHAR(100) NOT NULL,
                     Category NVARCHAR(50) NOT NULL DEFAULT N'Thiết bị',
                     PriceInfo NVARCHAR(100) NULL,
+                    Price DECIMAL(18,0) NOT NULL CONSTRAINT DF_MeetingServices_Price DEFAULT 0,
                     Description NVARCHAR(500) NULL,
                     IsActive BIT NOT NULL DEFAULT 1,
                     CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME()
                 );
+            END
+
+            IF COL_LENGTH('dbo.MeetingServices', 'Price') IS NULL
+            BEGIN
+                ALTER TABLE dbo.MeetingServices ADD Price DECIMAL(18,0) NOT NULL CONSTRAINT DF_MeetingServices_Price DEFAULT 0;
             END
 
             IF OBJECT_ID('dbo.SystemSettings', 'U') IS NULL
@@ -87,7 +90,41 @@ public static class DbSeeder
                     UpdatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME()
                 );
             END
+
+            IF OBJECT_ID('dbo.ChatMessages', 'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.ChatMessages (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    CustomerId INT NOT NULL,
+                    SenderId INT NOT NULL,
+                    Content NVARCHAR(1500) NOT NULL,
+                    IsReadByStaff BIT NOT NULL DEFAULT 0,
+                    IsReadByCustomer BIT NOT NULL DEFAULT 0,
+                    CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+                    CONSTRAINT FK_ChatMessages_Customer FOREIGN KEY (CustomerId) REFERENCES dbo.Users(Id),
+                    CONSTRAINT FK_ChatMessages_Sender FOREIGN KEY (SenderId) REFERENCES dbo.Users(Id)
+                );
+                CREATE INDEX IX_ChatMessages_CustomerId_CreatedAt ON dbo.ChatMessages (CustomerId, CreatedAt);
+            END
         ");
+        }
+        else if (db.Database.IsSqlite())
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS ""ChatMessages"" (
+                    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ChatMessages"" PRIMARY KEY AUTOINCREMENT,
+                    ""CustomerId"" INTEGER NOT NULL,
+                    ""SenderId"" INTEGER NOT NULL,
+                    ""Content"" TEXT NOT NULL,
+                    ""IsReadByStaff"" INTEGER NOT NULL DEFAULT 0,
+                    ""IsReadByCustomer"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    CONSTRAINT ""FK_ChatMessages_Users_CustomerId"" FOREIGN KEY (""CustomerId"") REFERENCES ""Users"" (""Id"") ON DELETE RESTRICT,
+                    CONSTRAINT ""FK_ChatMessages_Users_SenderId"" FOREIGN KEY (""SenderId"") REFERENCES ""Users"" (""Id"") ON DELETE RESTRICT
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_ChatMessages_CustomerId_CreatedAt"" ON ""ChatMessages"" (""CustomerId"", ""CreatedAt"");
+            ");
+        }
 
         if (!await db.SystemSettings.AnyAsync())
         {

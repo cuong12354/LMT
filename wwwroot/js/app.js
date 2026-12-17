@@ -13,6 +13,10 @@
     notifications: [],
     unreadCount: 0,
     users: [],
+    chatThreads: [],
+    activeChatCustomerId: null,
+    chatMessages: [],
+    chatUnreadCount: 0,
     hubConnection: null,
     pollTimer: null,
     conflictTimer: null,
@@ -25,6 +29,7 @@
     rooms: ['Danh sách phòng họp', 'Thông tin chi tiết phòng họp, thiết bị và trạng thái vận hành'],
     services: ['Dịch vụ & Tiện ích phòng họp', 'Quản lý các dịch vụ đi kèm (Teabreak, Thiết bị, Hỗ trợ kỹ thuật...)'],
     notifications: ['Thông báo kết quả', 'Lịch sử thông báo đặt, sửa, hủy, phê duyệt phòng họp'],
+    chat: ['Tư vấn khách hàng', 'Nhắn tin trực tiếp với khách hàng theo thời gian thực'],
     users: ['Phân quyền người dùng', 'Quản lý tài khoản và vai trò Admin / Manager / Employee'],
     settings: ['Cài đặt trang web (No-Code)', 'Chủ hệ thống tự chỉnh sửa thương hiệu, màu sắc, giờ hoạt động, quy tắc duyệt & Email'],
     employee: ['Không gian nhân viên', 'Lịch họp, phòng trống và công việc đặt phòng của bạn'],
@@ -325,7 +330,7 @@
     if ($('schedule-date')) $('schedule-date').value = todayStr;
     if ($('cust-find-date')) $('cust-find-date').value = todayStr;
 
-    await Promise.all([loadRooms(), loadServices(), loadNotifications()]);
+    await Promise.all([loadRooms(), loadServices(), loadNotifications(), loadChatUnreadCount()]);
 
     if (state.user?.role === 'Customer') {
       await loadCustomerBookings();
@@ -349,6 +354,7 @@
       state.pollTimer = setInterval(() => {
         if (state.token) {
           loadNotifications(true);
+          loadChatUnreadCount();
         }
       }, 8000);
       return;
@@ -375,6 +381,21 @@
         showToast(notif.title, notif.message, toastType);
       });
 
+      conn.on('ClientsUpdated', (snapshot) => {
+        renderNetworkMonitor(snapshot);
+      });
+
+      conn.on('ReceiveChatMessage', (msg) => {
+        handleIncomingChatMessage(msg);
+      });
+
+      conn.on('ChatReadUpdated', (evt) => {
+        if (state.user?.role !== 'Customer' && state.currentView === 'chat') {
+          loadStaffChatThreads();
+        }
+        loadChatUnreadCount();
+      });
+
       conn.on('ScheduleChanged', (evt) => {
         if (evt?.action === 'SettingsChanged') loadPublicSettings();
         if (evt?.action === 'ServiceChanged') loadServices();
@@ -388,6 +409,7 @@
         }
         if (state.currentView === 'dashboard') loadDashboard();
         if (state.currentView === 'employee') loadEmployeePage();
+        if (state.currentView === 'find-room') runFindAvailableRooms();
         if (state.currentView === 'schedule') loadBookings();
         if (state.currentView === 'rooms') loadRooms();
         if (state.currentView === 'services') loadServices();
@@ -448,6 +470,7 @@
     else if (view === 'rooms') loadRooms();
     else if (view === 'services') loadServices();
     else if (view === 'notifications') loadNotifications().then(renderNotificationsFull);
+    else if (view === 'chat') loadStaffChatView();
     else if (view === 'users') loadUsers();
     else if (view === 'settings') loadAdminSettings();
   }
@@ -643,9 +666,60 @@
       } else {
         mgrPanel.classList.add('hidden');
       }
+
+      await loadNetworkStatus();
     } catch (err) {
       showToast('Không tải được tổng quan', err.message, 'error');
     }
+  }
+
+  async function loadNetworkStatus() {
+    try {
+      const data = await api('/api/dashboard/network-status');
+      renderNetworkMonitor(data);
+    } catch { /* ignore */ }
+  }
+
+  function renderNetworkMonitor(data) {
+    if (!data) return;
+    const urlsContainer = $('lan-urls-container');
+    const clientsList = $('connected-clients-list');
+    const badge = $('multi-machine-badge');
+    if (!urlsContainer || !clientsList || !badge) return;
+
+    const urls = data.serverLanUrls || [];
+    urlsContainer.innerHTML = urls.length
+      ? urls.map((u) => `<button type="button" class="lan-url-chip" title="Nhấn để sao chép" onclick="window.__copyLanUrl('${esc(u)}')"><span>${esc(u)}</span><small>Copy</small></button>`).join('')
+      : `<span class="muted">Chưa phát hiện IP LAN (chỉ thấy localhost)</span>`;
+
+    const total = data.totalConnections || 0;
+    const distinctIps = data.distinctIpCount || 0;
+    if (distinctIps >= 2) {
+      badge.className = 'badge badge-success';
+      badge.textContent = `✓ Đã kết nối từ ${distinctIps} máy vật lý (${total} phiên)`;
+    } else if (total >= 1) {
+      badge.className = 'badge badge-warning';
+      badge.textContent = `${distinctIps} máy (${total} phiên) — Mở URL LAN trên Máy 2 để đạt ≥ 2 máy`;
+    } else {
+      badge.className = 'badge badge-muted';
+      badge.textContent = 'Chưa có phiên SignalR';
+    }
+
+    const clients = data.clients || [];
+    clientsList.innerHTML = clients.length ? clients.map((c) => `
+      <div class="client-chip">
+        <span class="client-chip-dot"></span>
+        <div class="client-chip-main">
+          <div class="client-chip-top">
+            <span class="client-chip-name">${esc(c.fullName)} (@${esc(c.username)})</span>
+            ${roleBadge(c.role)}
+          </div>
+          <div class="client-chip-meta">
+            IP: <span class="client-chip-ip">${esc(c.ipAddress)}</span> • ${esc(c.deviceSummary)} • ${formatTime(c.connectedAt)}
+          </div>
+        </div>
+      </div>
+    `).join('') : '<div class="empty-state" style="padding:14px">Đang chờ các thiết bị kết nối vào SignalR Hub...</div>';
   }
 
   function renderAdminRevenuePanel(rev) {
@@ -1449,7 +1523,11 @@
       loadCustomerBookings();
     } else if (view === 'cust-notifs') {
       loadNotifications().then(renderCustomerNotifications);
+    } else if (view === 'cust-chat') {
+      loadCustomerChatView();
     }
+    const fab = $('cust-chat-fab');
+    if (fab) fab.classList.toggle('hidden', view === 'cust-chat');
   }
 
   function renderCustomerHeroStats() {
@@ -1685,6 +1763,189 @@
     `).join('');
   }
 
+  // ---------- Live Chat Consultation (Customer <-> Staff) ----------
+  async function loadChatUnreadCount() {
+    if (!state.token) return;
+    try {
+      const res = await api('/api/chat/unread-count');
+      state.chatUnreadCount = res?.unreadCount || 0;
+      renderChatBadges();
+    } catch { /* ignore */ }
+  }
+
+  function renderChatBadges() {
+    const count = state.chatUnreadCount || 0;
+    const text = count > 99 ? '99+' : String(count);
+    ['nav-chat-badge', 'cust-chat-badge', 'cust-fab-badge'].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle('hidden', count === 0);
+    });
+  }
+
+  function renderChatMessages(containerId, messages) {
+    const box = $(containerId);
+    if (!box) return;
+    if (!messages || !messages.length) {
+      box.innerHTML = '<div class="empty-state">Chưa có tin nhắn nào. Hãy gửi tin nhắn đầu tiên để bắt đầu trao đổi!</div>';
+      return;
+    }
+
+    const myId = state.user?.id;
+    box.innerHTML = messages.map((m) => {
+      const isMine = m.senderId === myId;
+      const roleTag = m.senderRole === 'Customer' ? 'Khách hàng' : roleLabel(m.senderRole);
+      return `
+        <div class="chat-msg-row ${isMine ? 'mine' : 'theirs'}">
+          <div class="chat-msg-sender">${isMine ? 'Bạn' : `${esc(m.senderFullName)} • ${esc(roleTag)}`}</div>
+          <div class="chat-bubble">${esc(m.content)}</div>
+          <div class="chat-msg-time">${formatDateTime(m.createdAt)}</div>
+        </div>
+      `;
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function loadStaffChatView() {
+    await loadStaffChatThreads();
+    if (!state.activeChatCustomerId && state.chatThreads.length > 0) {
+      await selectStaffChatThread(state.chatThreads[0].customerId);
+    } else if (state.activeChatCustomerId) {
+      await selectStaffChatThread(state.activeChatCustomerId);
+    }
+  }
+
+  async function loadStaffChatThreads() {
+    try {
+      const q = ($('staff-chat-search')?.value || '').trim();
+      const params = new URLSearchParams();
+      if (q) params.set('search', q);
+      state.chatThreads = await api(`/api/chat/threads?${params.toString()}`);
+      renderStaffChatThreads();
+    } catch (err) {
+      showToast('Không tải được danh sách tư vấn', err.message, 'error');
+    }
+  }
+
+  function renderStaffChatThreads() {
+    const container = $('staff-chat-threads');
+    if (!container) return;
+    if (!state.chatThreads.length) {
+      container.innerHTML = '<div class="empty-state" style="padding:20px">Chưa có tài khoản Khách hàng nào.</div>';
+      return;
+    }
+
+    container.innerHTML = state.chatThreads.map((t) => {
+      const active = t.customerId === state.activeChatCustomerId;
+      return `
+        <button type="button" class="chat-thread-item ${active ? 'active' : ''}" onclick="window.__selectChatThread(${t.customerId})">
+          <div class="chat-thread-top">
+            <span class="chat-thread-name">${esc(t.customerFullName)}</span>
+            ${t.unreadCount > 0 ? `<span class="badge badge-danger">${t.unreadCount} mới</span>` : ''}
+          </div>
+          <div class="chat-thread-preview">${esc(t.lastMessage)}</div>
+          <div class="chat-thread-meta">
+            <span>@${esc(t.customerUsername)}${t.customerDepartment ? ` • ${esc(t.customerDepartment)}` : ''}</span>
+            <span>${t.lastMessageAt ? formatTime(t.lastMessageAt) : ''}</span>
+          </div>
+        </button>
+      `;
+    }).join('');
+  }
+
+  async function selectStaffChatThread(customerId) {
+    state.activeChatCustomerId = customerId;
+    renderStaffChatThreads();
+
+    const thread = state.chatThreads.find((t) => t.customerId === customerId);
+    if (thread) {
+      $('staff-chat-peer-name').textContent = `${thread.customerFullName} (@${thread.customerUsername})`;
+      $('staff-chat-peer-meta').textContent = `${thread.customerEmail}${thread.customerDepartment ? ` • ${thread.customerDepartment}` : ''}`;
+    }
+
+    $('staff-chat-online-pill').classList.remove('hidden');
+    $('staff-chat-quick-replies').classList.remove('hidden');
+    $('staff-chat-input').disabled = false;
+    $('btn-staff-chat-send').disabled = false;
+
+    try {
+      state.chatMessages = await api(`/api/chat/messages?customerId=${customerId}`);
+      renderChatMessages('staff-chat-messages', state.chatMessages);
+      await api(`/api/chat/read?customerId=${customerId}`, { method: 'POST' });
+      if (thread) thread.unreadCount = 0;
+      renderStaffChatThreads();
+      await loadChatUnreadCount();
+    } catch (err) {
+      showToast('Không tải được tin nhắn', err.message, 'error');
+    }
+  }
+
+  async function loadCustomerChatView() {
+    try {
+      state.chatMessages = await api('/api/chat/messages');
+      renderChatMessages('cust-chat-messages', state.chatMessages);
+      await api('/api/chat/read', { method: 'POST' });
+      await loadChatUnreadCount();
+    } catch (err) {
+      showToast('Không tải được hộp thoại tư vấn', err.message, 'error');
+    }
+  }
+
+  async function sendChatMessage(content, customerId = null) {
+    const text = (content || '').trim();
+    if (!text) return;
+    const body = state.user?.role === 'Customer'
+      ? { content: text }
+      : { customerId, content: text };
+    return await api('/api/chat/messages', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function handleIncomingChatMessage(msg) {
+    if (!state.user || !msg) return;
+    const isCustomer = state.user.role === 'Customer';
+
+    if (isCustomer) {
+      if (msg.customerId !== state.user.id) return;
+      if (state.customerView === 'cust-chat') {
+        if (!state.chatMessages.some((m) => m.id === msg.id)) {
+          state.chatMessages.push(msg);
+          renderChatMessages('cust-chat-messages', state.chatMessages);
+        }
+        if (msg.senderId !== state.user.id) {
+          await api('/api/chat/read', { method: 'POST' }).catch(() => {});
+        }
+      } else if (msg.senderId !== state.user.id) {
+        state.chatUnreadCount += 1;
+        renderChatBadges();
+        showToast(`Nhân viên tư vấn: ${msg.senderFullName}`, msg.content, 'info');
+      }
+      return;
+    }
+
+    // Staff (Admin / Manager / Employee)
+    if (state.currentView === 'chat') {
+      await loadStaffChatThreads();
+      if (state.activeChatCustomerId === msg.customerId) {
+        if (!state.chatMessages.some((m) => m.id === msg.id)) {
+          state.chatMessages.push(msg);
+          renderChatMessages('staff-chat-messages', state.chatMessages);
+        }
+        if (msg.senderRole === 'Customer') {
+          await api(`/api/chat/read?customerId=${msg.customerId}`, { method: 'POST' }).catch(() => {});
+        }
+      } else if (msg.senderRole === 'Customer') {
+        showToast(`Tin nhắn tư vấn mới từ ${msg.customerFullName}`, msg.content, 'info');
+      }
+    } else if (msg.senderRole === 'Customer') {
+      showToast(`Tin nhắn tư vấn mới từ ${msg.customerFullName}`, msg.content, 'info');
+    }
+    await loadChatUnreadCount();
+  }
+
   // ---------- Global Action Hooks ----------
   window.__quickBookRoom = (roomId) => openBookingModal({ roomId });
   window.__bookFromSearch = (roomId, date, start, end, attendeesCount) => {
@@ -1749,6 +2010,15 @@
   };
 
   window.__recalcCost = updateBookingCostPreview;
+  window.__selectChatThread = (customerId) => selectStaffChatThread(customerId);
+  window.__copyLanUrl = async (url) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Đã sao chép địa chỉ LAN', `Hãy mở ${url} trên trình duyệt của Máy 2`, 'success');
+    } catch {
+      showToast('Địa chỉ LAN', url, 'info');
+    }
+  };
   window.__editRoom = (id) => {
     const r = state.rooms.find((x) => x.id === id);
     if (!r) return;
@@ -2412,6 +2682,84 @@
         renderCustomerNotifications();
       });
     }
+
+    // Live Chat event bindings (Staff & Customer)
+    if ($('staff-chat-search')) {
+      $('staff-chat-search').addEventListener('input', () => {
+        clearTimeout(window.__chatSearchTimer);
+        window.__chatSearchTimer = setTimeout(loadStaffChatThreads, 250);
+      });
+    }
+    if ($('btn-refresh-chat')) {
+      $('btn-refresh-chat').addEventListener('click', loadStaffChatView);
+    }
+    if ($('staff-chat-form')) {
+      $('staff-chat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!state.activeChatCustomerId) return;
+        const input = $('staff-chat-input');
+        const text = input.value.trim();
+        if (!text) return;
+        try {
+          input.value = '';
+          const msg = await sendChatMessage(text, state.activeChatCustomerId);
+          if (msg && !state.chatMessages.some((m) => m.id === msg.id)) {
+            state.chatMessages.push(msg);
+            renderChatMessages('staff-chat-messages', state.chatMessages);
+          }
+          await loadStaffChatThreads();
+        } catch (err) {
+          showToast('Gửi tin nhắn thất bại', err.message, 'error');
+        }
+      });
+    }
+    document.querySelectorAll('[data-staff-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.activeChatCustomerId) return;
+        $('staff-chat-input').value = btn.dataset.staffReply || '';
+        $('staff-chat-input').focus();
+      });
+    });
+
+    if ($('cust-chat-fab')) {
+      $('cust-chat-fab').addEventListener('click', () => switchCustomerView('cust-chat'));
+    }
+    if ($('cust-chat-refresh')) {
+      $('cust-chat-refresh').addEventListener('click', loadCustomerChatView);
+    }
+    if ($('cust-chat-form')) {
+      $('cust-chat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = $('cust-chat-input');
+        const text = input.value.trim();
+        if (!text) return;
+        try {
+          input.value = '';
+          const msg = await sendChatMessage(text);
+          if (msg && !state.chatMessages.some((m) => m.id === msg.id)) {
+            state.chatMessages.push(msg);
+            renderChatMessages('cust-chat-messages', state.chatMessages);
+          }
+        } catch (err) {
+          showToast('Gửi tin nhắn thất bại', err.message, 'error');
+        }
+      });
+    }
+    document.querySelectorAll('[data-cust-reply]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.custReply || '';
+        if (!text) return;
+        try {
+          const msg = await sendChatMessage(text);
+          if (msg && !state.chatMessages.some((m) => m.id === msg.id)) {
+            state.chatMessages.push(msg);
+            renderChatMessages('cust-chat-messages', state.chatMessages);
+          }
+        } catch (err) {
+          showToast('Gửi tin nhắn thất bại', err.message, 'error');
+        }
+      });
+    });
 
     // Close modal buttons & backdrop click
     document.addEventListener('click', (e) => {

@@ -11,7 +11,7 @@
       document.documentElement.setAttribute('data-theme', theme);
     })();
   </script>
-  <link rel="stylesheet" href="/css/app.css?v=20261214-6" />
+  <link rel="stylesheet" href="/css/app.css?v=20261217-2" />
 </head>
 <body>
   <!-- AUTH SCREEN -->
@@ -198,6 +198,12 @@
           <span class="nav-badge hidden" id="nav-notif-badge">0</span>
         </button>
 
+        <button class="nav-item" data-view="chat">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          <span>Tư vấn khách hàng</span>
+          <span class="nav-badge hidden" id="nav-chat-badge">0</span>
+        </button>
+
         <button class="nav-item admin-only hidden" data-view="settings">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
           <span>Cài đặt trang web</span>
@@ -296,6 +302,7 @@
                 <button class="employee-action" data-goto="find-room"><span class="employee-action-icon">🔎</span><span><strong>Tìm phòng trống</strong><small>Chọn khung giờ phù hợp</small></span></button>
                 <button class="employee-action" data-goto="schedule"><span class="employee-action-icon">📅</span><span><strong>Lịch &amp; đặt phòng</strong><small>Xem lịch và tạo yêu cầu mới</small></span></button>
                 <button class="employee-action" data-goto="rooms"><span class="employee-action-icon">🏢</span><span><strong>Danh sách phòng</strong><small>Xem sức chứa và thiết bị</small></span></button>
+                <button class="employee-action" data-goto="chat"><span class="employee-action-icon">💬</span><span><strong>Tư vấn khách hàng</strong><small>Trả lời tin nhắn trực tiếp</small></span></button>
                 <button class="employee-action" data-goto="notifications"><span class="employee-action-icon">🔔</span><span><strong>Thông báo</strong><small>Theo dõi kết quả phê duyệt</small></span></button>
               </div>
             </div>
@@ -310,6 +317,22 @@
         <!-- VIEW 1: DASHBOARD -->
         <section id="view-dashboard" class="view">
           <div class="kpi-grid" id="dashboard-kpis"></div>
+
+          <!-- LAN MULTI-MACHINE REAL-TIME MONITOR -->
+          <div id="network-monitor-card" class="card network-monitor-card">
+            <div class="card-header">
+              <div>
+                <h3>Giám sát kết nối đa máy trực tuyến (LAN Real-time)</h3>
+                <p class="muted">Hiển thị địa chỉ truy cập Server trong mạng LAN và danh sách các máy vật lý đang kết nối qua SignalR</p>
+              </div>
+              <span class="badge badge-muted" id="multi-machine-badge">Đang kiểm tra kết nối...</span>
+            </div>
+            <div class="lan-url-bar">
+              <span class="lan-url-label">Địa chỉ mở trên Máy 2 / Điện thoại cùng Wi-Fi:</span>
+              <div id="lan-urls-container" class="lan-urls-list"></div>
+            </div>
+            <div id="connected-clients-list" class="clients-grid"></div>
+          </div>
 
           <!-- ADMIN REVENUE ANALYTICS PANEL -->
           <div id="admin-revenue-panel" class="revenue-grid hidden">
@@ -555,6 +578,50 @@
           </div>
         </section>
 
+        <!-- VIEW 5B: STAFF LIVE CHAT WITH CUSTOMERS -->
+        <section id="view-chat" class="view hidden">
+          <div class="chat-layout card">
+            <aside class="chat-sidebar">
+              <div class="chat-sidebar-head">
+                <div>
+                  <h3>Khách hàng cần tư vấn</h3>
+                  <p class="muted">Chọn khách hàng để nhắn tin trực tiếp</p>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-chat">Làm mới</button>
+              </div>
+              <div class="chat-search-wrap">
+                <input type="text" id="staff-chat-search" placeholder="Tìm tên, email, đơn vị khách..." />
+              </div>
+              <div id="staff-chat-threads" class="chat-threads"></div>
+            </aside>
+
+            <div class="chat-main">
+              <div class="chat-main-header" id="staff-chat-header">
+                <div>
+                  <strong id="staff-chat-peer-name">Chọn một khách hàng ở cột bên trái</strong>
+                  <div class="muted" id="staff-chat-peer-meta">Hỗ trợ tư vấn chọn phòng, khung giờ và dịch vụ đi kèm real-time</div>
+                </div>
+                <span class="badge badge-success hidden" id="staff-chat-online-pill">● Real-time SignalR</span>
+              </div>
+
+              <div id="staff-chat-messages" class="chat-messages">
+                <div class="empty-state">Chọn một khách hàng bên trái để xem lịch sử và bắt đầu tư vấn trực tiếp.</div>
+              </div>
+
+              <div class="chat-quick-replies hidden" id="staff-chat-quick-replies">
+                <button type="button" class="quick-reply-chip" data-staff-reply="Chào anh/chị! Em là nhân viên hỗ trợ LMT Meeting, anh/chị cần tư vấn phòng họp cho bao nhiêu người và khung giờ nào ạ?">👋 Chào &amp; hỏi nhu cầu</button>
+                <button type="button" class="quick-reply-chip" data-staff-reply="Phòng này hiện đang trống khung giờ anh/chị cần. Anh/chị có muốn đặt thêm Teabreak hay hỗ trợ kỹ thuật IT không ạ?">✅ Báo còn phòng trống</button>
+                <button type="button" class="quick-reply-chip" data-staff-reply="Yêu cầu đặt phòng của anh/chị đã được tiếp nhận, em đang chuyển bộ phận duyệt và sẽ có thông báo ngay ạ!">⏳ Đang xử lý duyệt</button>
+              </div>
+
+              <form id="staff-chat-form" class="chat-input-bar">
+                <input type="text" id="staff-chat-input" maxlength="1500" placeholder="Nhập nội dung tư vấn gửi cho khách hàng..." disabled />
+                <button type="submit" class="btn btn-primary" id="btn-staff-chat-send" disabled>Gửi tin nhắn</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW 6: USERS / STAFF MANAGEMENT (ADMIN & MANAGER) -->
         <section id="view-users" class="view hidden">
           <div class="card toolbar-card">
@@ -763,6 +830,10 @@
             Thông báo
             <span class="cust-pill-count danger hidden" id="cust-notif-badge">0</span>
           </button>
+          <button class="cust-nav-btn" data-cust-view="cust-chat">
+            💬 Tư vấn trực tiếp
+            <span class="cust-pill-count danger hidden" id="cust-chat-badge">0</span>
+          </button>
         </nav>
 
         <div class="cust-nav-actions">
@@ -901,7 +972,49 @@
           <div id="cust-notifs-list" class="notifications-list"></div>
         </div>
       </section>
+
+      <!-- CUSTOMER VIEW 6: LIVE CHAT CONSULTATION -->
+      <section id="cust-chat" class="cust-view hidden">
+        <div class="cust-section-header">
+          <div>
+            <h2>Tư vấn trực tiếp cùng Nhân viên</h2>
+            <p class="muted">Nhắn tin trực tuyến để được tư vấn chọn phòng phù hợp, báo giá và hỗ trợ đặt lịch</p>
+          </div>
+          <span class="badge badge-success">● Nhân viên sẵn sàng hỗ trợ</span>
+        </div>
+
+        <div class="card cust-chat-card">
+          <div class="chat-main-header">
+            <div>
+              <strong>Bộ phận Tư vấn &amp; Hỗ trợ Khách hàng LMT</strong>
+              <div class="muted">Tin nhắn được đồng bộ trực tiếp theo thời gian thực qua SignalR</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="cust-chat-refresh">Làm mới</button>
+          </div>
+
+          <div class="chat-quick-replies">
+            <button type="button" class="quick-reply-chip" data-cust-reply="Xin chào! Tôi cần tư vấn phòng họp cho khoảng 10-15 người vào ngày mai.">👥 Tư vấn phòng 10–15 người</button>
+            <button type="button" class="quick-reply-chip" data-cust-reply="Cho tôi hỏi chi phí thuê phòng và gói Teabreak tính như thế nào ạ?">☕ Hỏi giá phòng &amp; Teabreak</button>
+            <button type="button" class="quick-reply-chip" data-cust-reply="Tôi vừa gửi yêu cầu đặt phòng, nhờ nhân viên kiểm tra giúp tôi với ạ.">📅 Kiểm tra lịch vừa đặt</button>
+          </div>
+
+          <div id="cust-chat-messages" class="chat-messages cust-chat-messages">
+            <div class="empty-state">Xin chào! Hãy gửi tin nhắn bên dưới để được nhân viên tư vấn trực tiếp.</div>
+          </div>
+
+          <form id="cust-chat-form" class="chat-input-bar">
+            <input type="text" id="cust-chat-input" maxlength="1500" placeholder="Nhập câu hỏi hoặc nhu cầu đặt phòng của bạn..." required />
+            <button type="submit" class="btn btn-primary" id="btn-cust-chat-send">Gửi tin nhắn</button>
+          </form>
+        </div>
+      </section>
     </main>
+
+    <button type="button" class="cust-chat-fab" id="cust-chat-fab" title="Nhắn tin tư vấn với nhân viên">
+      <span>💬</span>
+      <span>Tư vấn trực tiếp</span>
+      <span class="cust-pill-count danger hidden" id="cust-fab-badge">0</span>
+    </button>
 
     <footer class="cust-footer">
       <span id="cust-footer-text">LMT Meeting — Hệ thống đặt phòng họp trực tuyến</span>
@@ -1216,8 +1329,8 @@
   <!-- TOAST CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
-  <!-- SignalR Browser Client (falls back gracefully to polling if offline) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js" defer></script>
-  <script src="/js/app.js?v=20261214-6" defer></script>
+  <!-- SignalR Browser Client (Local offline bundle first, CDN fallback) -->
+  <script src="/lib/signalr.min.js" defer></script>
+  <script src="/js/app.js?v=20261217-2" defer></script>
 </body>
 </html>

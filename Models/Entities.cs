@@ -211,3 +211,22 @@ public class SystemSetting
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 }
 
+public class ChatMessage
+{
+    public int Id { get; set; }
+
+    public int CustomerId { get; set; }
+    public User? Customer { get; set; }
+
+    public int SenderId { get; set; }
+    public User? Sender { get; set; }
+
+    [Required, MaxLength(1500)]
+    public string Content { get; set; } = string.Empty;
+
+    public bool IsReadByStaff { get; set; } = false;
+    public bool IsReadByCustomer { get; set; } = false;
+
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+

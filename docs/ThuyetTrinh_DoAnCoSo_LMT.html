@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thuyết trình Đồ án Cơ sở — Hệ thống Đặt Phòng Họp LMT</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --navy-2: #1e293b;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --sky: #0ea5e9;
+      --teal: #0d9488;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --purple: #7c3aed;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      background: #020617;
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 52px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-bottom: 1px solid #1e293b;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 50;
+    }
+    .tb-left { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 13.5px; }
+    .tb-badge { background: var(--blue); color: #fff; padding: 3px 9px; border-radius: 99px; font-size: 11px; }
+    .tb-modes { display: inline-flex; background: #1e293b; border-radius: 8px; padding: 3px; gap: 3px; }
+    .mode-btn {
+      border: none; background: transparent; color: #94a3b8;
+      padding: 5px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .mode-btn.active { background: var(--blue); color: #fff; }
+    .tb-right { display: flex; align-items: center; gap: 8px; }
+    .ctrl-btn {
+      border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .ctrl-btn:hover { background: #334155; }
+    .counter { font-size: 12.5px; font-weight: 700; color: #93c5fd; min-width: 64px; text-align: center; }
+
+    .progress-track { height: 3px; background: #1e293b; flex-shrink: 0; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--sky)); width: 0%; transition: width 0.25s ease; }
+
+    .stage {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .slide-deck {
+      width: min(94vw, calc((100vh - 104px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      background: var(--bg);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 32px 44px 42px;
+      background: var(--bg);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .slide.active { display: flex; animation: fadeIn 0.22s ease; }
+    .slide.dark { background: linear-gradient(135deg, #0f172a 0%, #172554 70%, #1e3a8a 100%); color: #fff; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .slide-top-bar { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: var(--navy-2); }
+    .slide-top-bar.core { background: var(--blue); }
+
+    .tag {
+      display: inline-block; width: fit-content; padding: 4px 12px; border-radius: 6px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #fff; background: #475569; margin-bottom: 8px;
+    }
+    .tag.core { background: var(--blue); }
+    .slide-title { font-size: clamp(22px, 2.3vw, 31px); font-weight: 800; line-height: 1.18; color: var(--text); }
+    .slide.dark .slide-title { color: #fff; }
+    .slide-sub { font-size: clamp(12px, 1.15vw, 15px); color: var(--muted); margin: 4px 0 16px; }
+    .slide.dark .slide-sub { color: #cbd5e1; }
+
+    .slide-body { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+    .slide-footer {
+      position: absolute; left: 44px; right: 44px; bottom: 12px;
+      border-top: 1px solid var(--border); padding-top: 6px;
+      display: flex; justify-content: space-between; font-size: 10.5px; color: #64748b; font-weight: 700;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; height: 100%; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; height: 100%; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; height: 100%; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      border-left: 5px solid var(--blue);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card.red { border-left-color: var(--red); background: var(--red-soft); }
+    .card.green { border-left-color: var(--green); background: var(--green-soft); }
+    .card.teal { border-left-color: var(--teal); }
+    .card.sky { border-left-color: var(--sky); }
+    .card.purple { border-left-color: var(--purple); }
+    .card.amber { border-left-color: var(--amber); }
+
+    .card h3 { font-size: clamp(14px, 1.35vw, 17px); font-weight: 800; }
+    .card ul { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: clamp(12px, 1.08vw, 14px); line-height: 1.42; }
+    .card p { font-size: clamp(11.5px, 1.05vw, 13.5px); line-height: 1.45; color: var(--muted); }
+
+    .toc-list { display: flex; flex-direction: column; gap: 10px; }
+    .toc-row {
+      display: flex; align-items: center; gap: 14px; padding: 11px 16px;
+      background: var(--surface); border: 1px solid var(--border); border-left: 5px solid #94a3b8;
+      border-radius: 10px; cursor: pointer; transition: 0.15s;
+    }
+    .toc-row.core { border-left-color: var(--blue); }
+    .toc-row:hover { transform: translateX(4px); border-color: var(--blue); }
+    .toc-no {
+      width: 38px; height: 34px; border-radius: 8px; background: #64748b; color: #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 13px; flex-shrink: 0;
+    }
+    .toc-row.core .toc-no { background: var(--blue); }
+    .toc-pill {
+      margin-left: auto; padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      background: #e2e8f0; color: #475569; white-space: nowrap;
+    }
+    .toc-row.core .toc-pill { background: var(--blue-soft); color: var(--blue); }
+
+    table.rbac { width: 100%; border-collapse: collapse; font-size: clamp(11px, 1vw, 13px); background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    table.rbac th { background: var(--navy); color: #fff; text-align: left; padding: 9px 10px; }
+    table.rbac td { padding: 9px 10px; border-top: 1px solid var(--border); vertical-align: top; }
+
+    .arch-grid { display: grid; grid-template-columns: 1fr 1.25fr 0.8fr; gap: 16px; align-items: stretch; height: 100%; }
+    .arch-col { display: flex; flex-direction: column; gap: 12px; justify-content: center; }
+    .layer-box { background: #fff; border: 1px solid #93c5fd; border-radius: 9px; padding: 10px 12px; }
+    .layer-box strong { display: block; font-size: 13px; color: var(--navy); }
+    .layer-box span { font-size: 11.5px; color: var(--muted); }
+    .db-pill { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 7px; padding: 7px 10px; font-weight: 700; font-size: 12px; text-align: center; color: var(--navy); }
+
+    .chart-bars {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; align-items: end;
+      height: 210px; padding: 18px 12px 10px; background: #f1f5f9; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .bar-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+    .bar-val { font-size: 11px; font-weight: 700; color: var(--navy); }
+    .bar-fill { width: 72%; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--blue), var(--sky)); }
+    .bar-lbl { font-size: 11px; font-weight: 700; color: var(--muted); }
+
+    .notes-drawer {
+      position: fixed; bottom: 16px; right: 18px; width: min(460px, 92vw);
+      background: rgba(15, 23, 42, 0.96); color: #e2e8f0; border: 1px solid #334155;
+      border-radius: 12px; padding: 14px 16px; font-size: 13px; line-height: 1.5;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); z-index: 80; display: none;
+    }
+    .notes-drawer.open { display: block; }
+    .notes-drawer strong { color: #93c5fd; display: block; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="tb-badge">ĐỒ ÁN CƠ SỞ</span>
+      <span>LMT Meeting — Hệ thống Đặt Phòng Họp Công Ty</span>
+    </div>
+    <div class="tb-modes" title="Chọn chế độ trình chiếu">
+      <button type="button" class="mode-btn active" id="mode-full" onclick="setMode('full')">Đầy đủ ĐACS (14 slides)</button>
+      <button type="button" class="mode-btn" id="mode-quick" onclick="setMode('quick')">★ Thuyết trình nhanh (8 slides)</button>
+    </div>
+    <div class="tb-right">
+      <button type="button" class="ctrl-btn" onclick="prevSlide()">← Trước</button>
+      <span class="counter" id="slide-counter">1 / 14</span>
+      <button type="button" class="ctrl-btn" onclick="nextSlide()">Sau →</button>
+      <button type="button" class="ctrl-btn" onclick="toggleNotes()" title="Phím N">Ghi chú (N)</button>
+      <button type="button" class="ctrl-btn" onclick="toggleFullscreen()" title="Phím F">Toàn màn hình (F)</button>
+    </div>
+  </header>
+  <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <main class="stage">
+    <div class="slide-deck" id="deck">
+
+      <!-- SLIDE 1 -->
+      <section class="slide dark active" data-core="1" data-note="Chào Hội đồng: Em/Nhóm xin trình bày Đồ án cơ sở LMT Meeting. Khi bảo vệ trực tiếp xin tập trung vào: Mô hình, Chức năng chính, Ưu/Nhược điểm và Demo thực tế từ 2 máy vật lý qua LAN.">
+        <div class="slide-body" style="justify-content:space-between;padding:12px 0;">
+          <div>
+            <span class="tag core" style="background:#1e3a8a;border:1px solid #38bdf8;color:#93c5fd;">BÁO CÁO ĐỒ ÁN CƠ SỞ</span>
+            <h1 class="slide-title" style="font-size:clamp(28px,3.4vw,44px);margin:10px 0 12px;">HỆ THỐNG ĐẶT PHÒNG HỌP CÔNG TY<br/>(LMT MEETING)</h1>
+            <p class="slide-sub" style="font-size:15.5px;">Kiến trúc Client–Server đa máy LAN • ASP.NET Core 10 + SignalR Real-time + SQL Server (DB: LMT)</p>
+          </div>
+          <div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:12px;padding:18px 22px;display:grid;gap:8px;font-size:14px;">
+            <div><strong style="color:#93c5fd">Đơn vị / Khoa:</strong> [Tên Trường / Khoa Công nghệ Thông tin]</div>
+            <div><strong style="color:#93c5fd">Giảng viên hướng dẫn:</strong> [Họ và tên Giảng viên hướng dẫn]</div>
+            <div><strong style="color:#93c5fd">Sinh viên thực hiện:</strong> [Họ tên Sinh viên — MSSV] &nbsp;•&nbsp; Năm học: 2026</div>
+            <div><strong style="color:#34d399">Trọng tâm thuyết trình:</strong> Mô hình &rarr; Chức năng chính &rarr; Ưu/Nhược điểm &rarr; Demo trực tiếp ≥ 2 máy vật lý</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 2 -->
+      <section class="slide" data-core="0" data-note="Lộ trình gồm đủ 5 phần của Đồ án cơ sở; có thể bấm trực tiếp vào từng dòng để nhảy nhanh đến slide tương ứng.">
+        <div class="slide-top-bar"></div>
+        <span class="tag">MỤC LỤC</span>
+        <h2 class="slide-title">Cấu trúc Đồ án Cơ sở &amp; Lộ trình Thuyết trình</h2>
+        <p class="slide-sub">Đầy đủ các chương ĐACS và đánh dấu trọng tâm phần trình bày trực tiếp trước Hội đồng</p>
+        <div class="slide-body">
+          <div class="toc-list">
+            <div class="toc-row" onclick="jumpToSlide(2)"><span class="toc-no">01</span><div><strong>Giới thiệu đề tài &amp; Công nghệ phát triển</strong><div style="font-size:12px;color:var(--muted)">Bài toán thực tế, mục tiêu, phạm vi và stack ASP.NET Core 10 + SQL Server</div></div><span class="toc-pill">Tài liệu ĐACS</span></div>
+            <div class="toc-row core" onclick="jumpToSlide(4)"><span class="toc-no">02</span><div><strong>Mô hình kiến trúc &amp; Cơ sở dữ liệu</strong><div style="font-size:12px;color:var(--muted)">Client–Server ≥ 2 máy LAN, RBAC 4 vai trò, 6 bảng DB &amp; chống đặt trùng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
+            <div class="toc-row core" onclick="jumpToSlide(7)"><span class="toc-no">03</span><div><strong>Chức năng chính của hệ thống</strong><div style="font-size:12px;color:var(--muted)">Tìm phòng trống, Timeline, Quản trị &amp; Doanh thu, Không gian Nhân viên &amp; Khách hàng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
+            <div class="toc-row core" onclick="jumpToSlide(10)"><span class="toc-no">04</span><div><strong>Đánh giá ưu – nhược điểm &amp; Hướng phát triển</strong><div style="font-size:12px;color:var(--muted)">Phân tích khách quan chất lượng kỹ thuật, hạn chế hiện tại và lộ trình mở rộng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
+            <div class="toc-row core" onclick="jumpToSlide(12)"><span class="toc-no">05</span><div><strong>Demo trực tiếp trên ≥ 2 máy vật lý</strong><div style="font-size:12px;color:var(--muted)">Máy 1 (Server + Admin) ↔ Máy 2 (Client) giao tiếp SignalR real-time qua mạng LAN</div></div><span class="toc-pill">★ Trình bày chính</span></div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>ĐỒ ÁN CƠ SỞ • LMT MEETING</span><span>Trang 2 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 3 -->
+      <section class="slide" data-core="0" data-note="Chương 1 của Đồ án cơ sở: nêu bài toán thực tế và 5 mục tiêu cụ thể của hệ thống.">
+        <div class="slide-top-bar"></div>
+        <span class="tag">ĐỒ ÁN CƠ SỞ</span>
+        <h2 class="slide-title">Chương 1: Đặt vấn đề, Mục tiêu &amp; Phạm vi Đề tài</h2>
+        <p class="slide-sub">Giải quyết bài toán đặt và điều phối phòng họp tập trung thay thế quy trình thủ công</p>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card red">
+              <h3 style="color:var(--red)">Thực trạng &amp; Vấn đề tồn tại</h3>
+              <ul>
+                <li>Đặt lịch qua chat/Excel rời rạc, dễ xảy ra đặt trùng cùng khung giờ.</li>
+                <li>Khó tra cứu phòng trống theo sức chứa và trang thiết bị đi kèm.</li>
+                <li>Phê duyệt và thông báo hủy chậm trễ, không có phản hồi tức thời.</li>
+                <li>Chưa phân tách quyền giữa nội bộ và khách hàng thuê ngoài.</li>
+                <li>Thiếu thống kê chi phí thuê phòng, dịch vụ và doanh thu theo tháng.</li>
+              </ul>
+            </div>
+            <div class="card green">
+              <h3 style="color:var(--green)">Mục tiêu &amp; Phạm vi sản phẩm LMT</h3>
+              <ul>
+                <li>Xây dựng Web App Client–Server đồng bộ SQL Server (Database: <strong>LMT</strong>).</li>
+                <li>Kết nối và giao tiếp ổn định từ <strong>≥ 2 máy vật lý</strong> trong mạng LAN.</li>
+                <li>Kiểm tra xung đột real-time, gợi ý phòng thay thế, transaction Serializable.</li>
+                <li>Phân quyền chặt chẽ 4 vai trò (Admin, Manager, Employee, Customer).</li>
+                <li>Thông báo tức thời qua SignalR + lưu DB + tùy chọn Email SMTP.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>ĐỒ ÁN CƠ SỞ • LMT MEETING</span><span>Trang 3 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 4 -->
+      <section class="slide" data-core="0" data-note="Giới thiệu công nghệ sử dụng; nhấn mạnh bản signalr.min.js đã được lưu cục bộ để demo LAN không cần Internet.">
+        <div class="slide-top-bar"></div>
+        <span class="tag">ĐỒ ÁN CƠ SỞ</span>
+        <h2 class="slide-title">Công nghệ &amp; Công cụ Phát triển Hệ thống</h2>
+        <p class="slide-sub">Nền tảng .NET hiện đại, nhẹ, tối ưu cho giao tiếp thời gian thực trong mạng LAN</p>
+        <div class="slide-body">
+          <div class="grid-3" style="grid-template-rows:1fr 1fr;">
+            <div class="card"><h3>Backend Web API</h3><p><strong>ASP.NET Core 10 (.NET 10)</strong><br/>8 REST API Controllers, DI, Kestrel lắng nghe <code>0.0.0.0:5080</code> phục vụ đa máy LAN.</p></div>
+            <div class="card teal"><h3>Cơ sở dữ liệu</h3><p><strong>SQL Server + EF Core 10</strong><br/>Code-First gồm 6 bảng trong DB <code>LMT</code>. Dùng Transaction <code>Serializable</code> chống đặt trùng.</p></div>
+            <div class="card sky"><h3>Giao tiếp Real-time</h3><p><strong>SignalR Hub (/hubs/notifications)</strong><br/>WebSocket 2 chiều, tự fallback Polling, đóng gói <code>signalr.min.js</code> offline.</p></div>
+            <div class="card purple"><h3>Bảo mật &amp; Phân quyền</h3><p><strong>JWT Bearer + BCrypt</strong><br/>HMAC-SHA256 kèm Claims Role/UserId; mật khẩu băm BCrypt.Net-Next.</p></div>
+            <div class="card amber"><h3>Giao diện Web SPA</h3><p><strong>HTML5 / CSS3 / Vanilla JS</strong><br/>Không cần build step, hỗ trợ Light/Dark mode, responsive Laptop &amp; Mobile.</p></div>
+            <div class="card green"><h3>Thông báo đa kênh</h3><p><strong>In-App + SignalR + SMTP</strong><br/>Lưu lịch sử bảng Notifications, Toast popup và gửi Email SMTP tùy chọn.</p></div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>ĐỒ ÁN CƠ SỞ • LMT MEETING</span><span>Trang 4 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 5 -->
+      <section class="slide" data-core="1" data-note="Slide trọng tâm Mô hình kiến trúc: Máy 1 chạy Kestrel 0.0.0.0:5080 + SQL Server; Máy 2/3 truy cập qua IP LAN; ConnectedClientTracker giám sát IP thực tế của các máy đang kết nối.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Mô hình Kiến trúc Hệ thống (Client–Server ≥ 2 Máy Vật Lý)</h2>
+        <p class="slide-sub">Kết nối đa máy qua mạng LAN/Wi-Fi, đồng bộ dữ liệu và giám sát thiết bị trực tuyến</p>
+        <div class="slide-body">
+          <div class="arch-grid">
+            <div class="arch-col">
+              <div class="card sky">
+                <h3 style="color:var(--sky)">MÁY VẬT LÝ 1 (Admin)</h3>
+                <p><code>http://localhost:5080</code><br/>• Xem Dashboard &amp; Doanh thu<br/>• Duyệt lịch &amp; Giám sát IP LAN</p>
+              </div>
+              <div class="card green">
+                <h3 style="color:var(--green)">MÁY VẬT LÝ 2+ (LAN Client)</h3>
+                <p><code>http://&lt;IP-LAN-May1&gt;:5080</code><br/>• Tìm phòng trống, đặt phòng<br/>• Nhận thông báo duyệt tức thì</p>
+              </div>
+            </div>
+            <div class="card" style="background:var(--blue-soft);justify-content:space-between;">
+              <div>
+                <h3 style="color:var(--blue)">MÁY CHỦ ỨNG DỤNG (MÁY 1)</h3>
+                <p style="font-weight:700">Kestrel HTTP 0.0.0.0:5080 (Mở Firewall TCP 5080)</p>
+              </div>
+              <div class="layer-box"><strong>REST API Controllers (8)</strong><span>Auth, Bookings, Rooms, Services, Users, Dashboard, Notifications, Settings</span></div>
+              <div class="layer-box"><strong>Services &amp; ConnectedClientTracker</strong><span>BookingConflictService • JwtService • NotificationService • Theo dõi IP/thiết bị</span></div>
+              <div class="layer-box"><strong>SignalR Hub (/hubs/notifications)</strong><span>Groups: user-{id}, role-{role}, schedule-updates • Event: ClientsUpdated</span></div>
+            </div>
+            <div class="card teal" style="justify-content:space-between;">
+              <h3 style="color:var(--teal);text-align:center;">SQL SERVER<br/>DB: LMT</h3>
+              <div class="db-pill">Users</div>
+              <div class="db-pill">MeetingRooms</div>
+              <div class="db-pill">Bookings</div>
+              <div class="db-pill">MeetingServices</div>
+              <div class="db-pill">Notifications</div>
+              <div class="db-pill">SystemSettings</div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 5 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 6 -->
+      <section class="slide" data-core="1" data-note="Giải thích 4 vai trò RBAC và 6 bảng dữ liệu trong SQL Server LMT; nhấn mạnh masking ẩn thông tin nội bộ cho Customer.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Mô hình Phân quyền (RBAC 4 Vai trò) &amp; Cơ sở Dữ liệu</h2>
+        <p class="slide-sub">Phân tách rõ quyền hạn nghiệp vụ và cấu trúc 6 bảng dữ liệu trong DB LMT</p>
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns:1.25fr 0.9fr;">
+            <div>
+              <h3 style="margin-bottom:8px;color:var(--blue);font-size:15px;">1. Ma trận Phân quyền 4 Vai trò</h3>
+              <table class="rbac">
+                <thead><tr><th>Vai trò</th><th>Giao diện</th><th>Quyền hạn chính</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Admin</strong></td><td>Internal App</td><td>Toàn quyền: phòng, dịch vụ, user, doanh thu, cài đặt No-Code, duyệt/xóa mọi lịch; đặt phòng tự Confirmed.</td></tr>
+                  <tr><td><strong>Manager</strong></td><td>Internal App</td><td>Quản lý/duyệt/hủy lịch công ty; quản lý tài khoản Employee &amp; Customer.</td></tr>
+                  <tr><td><strong>Employee</strong></td><td>Employee Space</td><td>Không gian nhân viên riêng, tìm phòng trống, đặt &amp; sửa/hủy lịch cá nhân.</td></tr>
+                  <tr><td><strong>Customer</strong></td><td>Customer Portal</td><td>Tự đăng ký, đặt phòng &amp; dịch vụ; chỉ xem lịch cá nhân; lịch khác được ẩn danh.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <h3 style="margin-bottom:8px;color:var(--teal);font-size:15px;">2. Cấu trúc 6 Bảng (DB: LMT)</h3>
+              <div style="display:grid;gap:8px;">
+                <div class="card teal" style="padding:8px 12px;"><strong>Users</strong><p>Id, Username*, Email*, PasswordHash, Role, IsActive</p></div>
+                <div class="card teal" style="padding:8px 12px;"><strong>MeetingRooms</strong><p>Id, Code*, Name, Capacity, HourlyRate, Status</p></div>
+                <div class="card teal" style="padding:8px 12px;"><strong>Bookings</strong><p>RoomId, UserId, Start/EndTime, RoomFee, ServiceFee, TotalAmount, Status</p></div>
+                <div class="card teal" style="padding:8px 12px;"><strong>MeetingServices &amp; Notifications</strong><p>Dịch vụ đi kèm tính phí + lịch sử thông báo real-time</p></div>
+                <div class="card teal" style="padding:8px 12px;"><strong>SystemSettings</strong><p>Thương hiệu, màu sắc, giờ mở/đóng, ApprovalMode, SMTP</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 6 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 7 -->
+      <section class="slide" data-core="0" data-note="Cơ chế kỹ thuật chống đặt trùng 2 lớp và broadcast SignalR.">
+        <div class="slide-top-bar"></div>
+        <span class="tag">ĐỒ ÁN CƠ SỞ</span>
+        <h2 class="slide-title">Cơ chế Chống Đặt Trùng &amp; Đồng bộ Real-time</h2>
+        <p class="slide-sub">Đảm bảo toàn vẹn dữ liệu khi nhiều máy vật lý đặt phòng cùng lúc</p>
+        <div class="slide-body">
+          <div class="grid-4">
+            <div class="card"><h3>1. Live Check</h3><p>Debounce 220ms gọi <code>GET /api/bookings/check-conflict</code> kiểm tra giao nhau <code>StartA &lt; EndB &amp;&amp; EndA &gt; StartB</code>.</p></div>
+            <div class="card amber"><h3>2. Gợi ý thay thế</h3><p>Tự động liệt kê các phòng <code>Available</code>, đủ sức chứa và trống cùng khung giờ để chọn lại chỉ bằng 1 click.</p></div>
+            <div class="card red"><h3>3. Khóa Serializable</h3><p>POST/PUT bọc trong <code>IsolationLevel.Serializable</code>. Nếu 2 máy gửi đồng thời, máy sau nhận HTTP <code>409 Conflict</code>.</p></div>
+            <div class="card green"><h3>4. Broadcast SignalR</h3><p>Lưu DB → tạo <code>Notifications</code> → đẩy <code>ReceiveNotification</code> và <code>ScheduleChanged</code> tới mọi máy.</p></div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>ĐỒ ÁN CƠ SỞ • LMT MEETING</span><span>Trang 7 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 8 -->
+      <section class="slide" data-core="1" data-note="Chức năng chính 1/3: Tìm phòng trống, Timeline theo ngày và Đặt phòng tính phí tự động.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Chức năng chính (1/3): Tìm phòng, Timeline &amp; Đặt phòng</h2>
+        <p class="slide-sub">Trải nghiệm đặt lịch trực quan, kiểm tra xung đột tức thì và tự động ước tính chi phí</p>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <h3 style="color:var(--blue)">Tìm phòng trống thông minh</h3>
+              <ul>
+                <li>Lọc theo Ngày, Khung giờ, Số người tối thiểu và Thiết bị yêu cầu.</li>
+                <li>Hiển thị rõ phòng trống (đặt ngay 1 click) và phòng bận kèm lịch chiếm dụng.</li>
+              </ul>
+            </div>
+            <div class="card teal">
+              <h3 style="color:var(--teal)">Timeline trực quan &amp; Danh sách</h3>
+              <ul>
+                <li>Lưới thời gian theo ngày (07:00 – 20:00), phân biệt màu từng phòng &amp; trạng thái Chờ duyệt.</li>
+                <li>Click ô trống để đặt nhanh hoặc chuyển sang chế độ Bảng để tìm kiếm, lọc.</li>
+              </ul>
+            </div>
+            <div class="card purple">
+              <h3 style="color:var(--purple)">Đặt / Sửa / Hủy &amp; Tính phí</h3>
+              <ul>
+                <li>Tick chọn dịch vụ đi kèm; tự tính: <code>Tiền phòng (giờ × giá) + Dịch vụ</code>.</li>
+                <li>Quy tắc duyệt linh hoạt: <code>AdminOnly</code>, <code>AdminAndManager</code> hoặc <code>AutoAll</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 8 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 9 -->
+      <section class="slide" data-core="1" data-note="Chức năng chính 2/3: Phân hệ quản trị Admin & Manager, nổi bật là Biểu đồ doanh thu, Cài đặt No-Code và Giám sát kết nối đa máy LAN.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Chức năng chính (2/3): Phân hệ Quản trị (Admin &amp; Manager)</h2>
+        <p class="slide-sub">Kiểm soát vận hành, doanh thu, cấu hình No-Code và giám sát kết nối đa máy LAN</p>
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns:1.25fr 0.85fr;">
+            <div style="display:grid;gap:10px;">
+              <div class="card" style="padding:11px 14px;"><h3>Doanh thu &amp; Phê duyệt nhanh</h3><p>KPI doanh thu hôm nay / tháng / tích lũy / chờ duyệt; hàng đợi duyệt hoặc từ chối lịch kèm lý do.</p></div>
+              <div class="card" style="padding:11px 14px;"><h3>Quản lý Phòng họp &amp; Dịch vụ</h3><p>CRUD phòng, thiết lập giá/giờ. Chuyển Bảo trì tự gửi cảnh báo đến các lịch sắp tới bị ảnh hưởng.</p></div>
+              <div class="card" style="padding:11px 14px;"><h3>Quản lý Tài khoản &amp; Phân quyền</h3><p>Admin quản lý mọi vai trò; Manager quản lý trực tiếp Nhân viên &amp; Khách hàng trên Dashboard.</p></div>
+              <div class="card sky" style="padding:11px 14px;"><h3>Cài đặt No-Code &amp; Giám sát LAN</h3><p>Đổi tên hệ thống, màu chủ đạo, banner, giờ mở cửa, SMTP và xem IP các máy vật lý đang kết nối.</p></div>
+            </div>
+            <div class="card green" style="justify-content:space-between;">
+              <h3>Minh họa Biểu đồ Doanh thu (Admin)</h3>
+              <div class="chart-bars">
+                <div class="bar-col"><span class="bar-val">8.5tr</span><div class="bar-fill" style="height:38%"></div><span class="bar-lbl">T7</span></div>
+                <div class="bar-col"><span class="bar-val">11.2tr</span><div class="bar-fill" style="height:50%"></div><span class="bar-lbl">T8</span></div>
+                <div class="bar-col"><span class="bar-val">14.0tr</span><div class="bar-fill" style="height:62%"></div><span class="bar-lbl">T9</span></div>
+                <div class="bar-col"><span class="bar-val">12.6tr</span><div class="bar-fill" style="height:56%"></div><span class="bar-lbl">T10</span></div>
+                <div class="bar-col"><span class="bar-val">18.4tr</span><div class="bar-fill" style="height:82%"></div><span class="bar-lbl">T11</span></div>
+                <div class="bar-col"><span class="bar-val">22.5tr</span><div class="bar-fill" style="height:100%"></div><span class="bar-lbl">T12</span></div>
+              </div>
+              <p>Tự động tổng hợp tiền thuê phòng + dịch vụ từ các lịch <code>Confirmed</code> và xếp hạng hiệu quả từng phòng.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 9 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 10 -->
+      <section class="slide" data-core="1" data-note="Chức năng chính 3/3: Không gian Nhân viên, Cổng Khách hàng riêng biệt và Thông báo đa kênh.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Chức năng chính (3/3): Nhân viên, Khách hàng &amp; Thông báo</h2>
+        <p class="slide-sub">Giao diện thiết kế riêng cho từng nhóm người dùng và thông báo đa kênh theo thời gian thực</p>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <span class="tag core" style="font-size:10px;">Nội bộ công ty</span>
+              <h3>Không gian Nhân viên</h3>
+              <ul>
+                <li>Workspace riêng hiển thị KPI cá nhân (Sắp tới, Đã duyệt, Chờ duyệt).</li>
+                <li>Thao tác nhanh tìm phòng, đặt lịch 1 click và theo dõi Timeline công ty.</li>
+              </ul>
+            </div>
+            <div class="card teal">
+              <span class="tag" style="background:var(--teal);font-size:10px;">Giao diện thuê ngoài</span>
+              <h3>Cổng Khách hàng (Portal)</h3>
+              <ul>
+                <li>Layout website đặt phòng riêng: Hero Search Bar, thẻ phòng kèm giá/giờ, vé lịch đặt.</li>
+                <li>Ẩn danh thông tin lịch nội bộ của người khác khi kiểm tra khung giờ bận.</li>
+              </ul>
+            </div>
+            <div class="card amber">
+              <span class="tag" style="background:var(--amber);font-size:10px;">SignalR + DB + SMTP</span>
+              <h3>Trung tâm Thông báo</h3>
+              <ul>
+                <li>Nhận Toast popup &amp; badge chuông tức thì khi đặt, duyệt, hủy hoặc bảo trì.</li>
+                <li>Lưu lịch sử DB và hỗ trợ gửi thêm Email qua SMTP.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 10 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 11 -->
+      <section class="slide" data-core="1" data-note="Đánh giá sản phẩm khách quan: nêu rõ 5 ưu điểm nổi bật và 4 nhược điểm/hạn chế thực tế từ mã nguồn.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Đánh giá Sản phẩm: Ưu điểm &amp; Nhược điểm</h2>
+        <p class="slide-sub">Nhìn nhận khách quan chất lượng kỹ thuật và các điểm cần tiếp tục hoàn thiện</p>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card green">
+              <h3 style="color:var(--green)">✓ ƯU ĐIỂM NỔI BẬT</h3>
+              <ul>
+                <li>Kiến trúc Client–Server rõ ràng, kết nối ổn định từ ≥ 2 máy vật lý qua LAN (có IP Monitor &amp; SignalR offline).</li>
+                <li>Chống đặt trùng 2 lớp (Live check + Transaction Serializable) và gợi ý phòng thay thế.</li>
+                <li>Phân quyền 4 vai trò hoàn chỉnh, tách riêng Customer Portal có ẩn danh lịch nội bộ.</li>
+                <li>Tự động tính giá, biểu đồ doanh thu Admin và cấu hình No-Code không cần sửa mã nguồn.</li>
+                <li>SPA nhẹ, nhanh, hỗ trợ Light/Dark mode và hiển thị tốt trên cả Laptop lẫn Điện thoại.</li>
+              </ul>
+            </div>
+            <div class="card red">
+              <h3 style="color:var(--red)">! NHƯỢC ĐIỂM &amp; HẠN CHẾ</h3>
+              <ul>
+                <li>Chưa hỗ trợ đặt lịch họp lặp định kỳ (hàng tuần/tháng) và chưa tích hợp thanh toán online.</li>
+                <li>Chạy trong LAN đang dùng HTTP (chưa cấu hình HTTPS/SSL nội bộ) và cần cùng mạng LAN/Hotspot.</li>
+                <li>Chưa có bộ Test tự động; một số chi tiết bảo mật (ẩn API dashboard với Customer, mã hóa SMTP password) cần siết thêm.</li>
+                <li>Khởi tạo DB dùng EnsureCreated + SQL tăng dần, chưa dùng EF Core Migrations chuẩn Production.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 11 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 12 -->
+      <section class="slide" data-core="0" data-note="Hướng phát triển 3 giai đoạn để khắc phục các nhược điểm ở Slide 11.">
+        <div class="slide-top-bar"></div>
+        <span class="tag">ĐỒ ÁN CƠ SỞ</span>
+        <h2 class="slide-title">Hướng Phát triển &amp; Mở rộng Tương lai</h2>
+        <p class="slide-sub">Lộ trình nâng cấp sản phẩm từ Đồ án Cơ sở lên hệ thống doanh nghiệp hoàn chỉnh</p>
+        <div class="slide-body" style="gap:14px;">
+          <div class="card"><h3>Giai đoạn 1 — Đặt lịch lặp &amp; Check-in mã QR</h3><p>Hỗ trợ lịch định kỳ (hàng tuần/tháng), quét QR tại cửa phòng để check-in và tự giải phóng phòng nếu quá 15 phút không sử dụng.</p></div>
+          <div class="card teal"><h3>Giai đoạn 2 — Đồng bộ Lịch &amp; Thanh toán trực tuyến</h3><p>Xuất/đồng bộ Google Calendar, Microsoft Outlook (.ics) và tích hợp cổng thanh toán QR (VietQR/VNPay) cho Khách hàng.</p></div>
+          <div class="card purple"><h3>Giai đoạn 3 — Bảo mật &amp; DevOps Production</h3><p>Áp dụng EF Core Migrations, mã hóa mật khẩu SMTP bằng Data Protection, cấu hình HTTPS và đóng gói Docker.</p></div>
+        </div>
+        <div class="slide-footer"><span>ĐỒ ÁN CƠ SỞ • LMT MEETING</span><span>Trang 12 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 13 -->
+      <section class="slide" data-core="1" data-note="Kịch bản Demo trực tiếp trên 2 máy vật lý trong mạng LAN: thực hiện tuần tự 4 bước trong khoảng 4 phút.">
+        <div class="slide-top-bar core"></div>
+        <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
+        <h2 class="slide-title">Kịch bản Demo Trực tiếp trên ≥ 2 Máy Vật Lý (LAN)</h2>
+        <p class="slide-sub">Chứng minh kết nối đa máy, chặn đặt trùng và đồng bộ SignalR tức thời trước Hội đồng</p>
+        <div class="slide-body" style="gap:14px;">
+          <div class="card sky" style="background:var(--blue-soft);padding:12px 16px;">
+            <p style="color:var(--navy);font-weight:700;">Cấu hình Demo: Máy 1 &amp; Máy 2 cùng Wi-Fi/Hotspot • Máy 1 chạy <code>./run-lan.ps1</code> (<code>0.0.0.0:5080</code> + Firewall TCP 5080) • Máy 2 mở <code>http://&lt;IP-LAN-May1&gt;:5080</code></p>
+          </div>
+          <div class="grid-2" style="grid-template-rows:1fr 1fr;height:auto;flex:1;">
+            <div class="card"><h3>1. Kết nối 2 máy vật lý</h3><p>Máy 1 đăng nhập Admin. Máy 2 vào bằng IP LAN &rarr; Bảng Giám sát LAN trên Máy 1 hiện ngay <strong>"✓ Đã kết nối từ 2 máy vật lý"</strong> kèm 2 IP khác nhau.</p></div>
+            <div class="card"><h3>2. Đặt phòng từ Máy 2</h3><p>Máy 2 chọn phòng PH-201 + dịch vụ Teabreak và đặt lịch &rarr; Máy 1 lập tức bật Toast &amp; Chuông báo có yêu cầu Chờ duyệt.</p></div>
+            <div class="card"><h3>3. Chứng minh Chặn đặt trùng</h3><p>Máy 1 thử đặt trùng khung giờ vừa tạo tại PH-201 &rarr; Form báo đỏ xung đột + gợi ý phòng trống thay thế; API chặn <code>409 Conflict</code>.</p></div>
+            <div class="card"><h3>4. Duyệt &amp; Đồng bộ Real-time</h3><p>Máy 1 bấm Phê duyệt &rarr; Máy 2 tự đổi trạng thái sang Đã xác nhận + nhận Toast ngay không cần F5; doanh thu &amp; Banner No-Code cập nhật đồng bộ.</p></div>
+          </div>
+        </div>
+        <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 13 / 14</span></div>
+      </section>
+
+      <!-- SLIDE 14 -->
+      <section class="slide dark" data-core="0" data-note="Kết thúc phần thuyết trình và chuyển sang mở trình duyệt trên 2 máy để demo trực tiếp.">
+        <div class="slide-body" style="justify-content:center;gap:24px;">
+          <h1 class="slide-title" style="font-size:clamp(28px,3.2vw,42px);">KẾT LUẬN &amp; CẢM ƠN</h1>
+          <div style="font-size:16px;line-height:1.7;color:#cbd5e1;">
+            • Hoàn thành đầy đủ hệ thống Đặt Phòng Họp Công Ty (<strong>LMT Meeting</strong>) theo kiến trúc Client–Server.<br/>
+            • Đáp ứng kiểm tra xung đột 2 lớp, phân quyền 4 vai trò, thống kê doanh thu &amp; cài đặt No-Code.<br/>
+            • Sẵn sàng vận hành và chứng minh giao tiếp real-time từ <strong>≥ 2 máy vật lý</strong> qua mạng LAN.
+          </div>
+          <div style="background:rgba(30,41,59,0.9);border:1px solid #38bdf8;border-radius:12px;padding:18px;text-align:center;font-size:15px;font-weight:700;color:#93c5fd;">
+            Xin trân trọng cảm ơn Quý Thầy/Cô đã lắng nghe!<br/>
+            Mời Quý Thầy/Cô theo dõi phần Demo trực tiếp trên 2 máy và đặt câu hỏi (Q&amp;A).
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <div class="notes-drawer" id="notes-drawer">
+    <strong>Ghi chú thuyết trình</strong>
+    <div id="notes-text"></div>
+  </div>
+
+  <script>
+    const allSlides = Array.from(document.querySelectorAll('.slide'));
+    let mode = 'full'; // 'full' | 'quick'
+    let visibleSlides = allSlides;
+    let idx = 0;
+
+    function getVisibleSlides() {
+      return mode === 'quick' ? allSlides.filter((s) => s.dataset.core === '1') : allSlides;
+    }
+
+    function render() {
+      allSlides.forEach((s) => s.classList.remove('active'));
+      if (idx < 0) idx = 0;
+      if (idx >= visibleSlides.length) idx = visibleSlides.length - 1;
+      const cur = visibleSlides[idx];
+      if (cur) cur.classList.add('active');
+
+      document.getElementById('slide-counter').textContent = `${idx + 1} / ${visibleSlides.length}`;
+      document.getElementById('progress-fill').style.width = `${((idx + 1) / visibleSlides.length) * 100}%`;
+      document.getElementById('notes-text').textContent = cur?.dataset.note || '';
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      document.getElementById('mode-full').classList.toggle('active', mode === 'full');
+      document.getElementById('mode-quick').classList.toggle('active', mode === 'quick');
+      visibleSlides = getVisibleSlides();
+      idx = 0;
+      render();
+    }
+
+    function nextSlide() {
+      if (idx < visibleSlides.length - 1) { idx += 1; render(); }
+    }
+
+    function prevSlide() {
+      if (idx > 0) { idx -= 1; render(); }
+    }
+
+    function jumpToSlide(allIndex) {
+      const target = allSlides[allIndex];
+      const pos = visibleSlides.indexOf(target);
+      if (pos >= 0) { idx = pos; render(); }
+      else {
+        setMode('full');
+        idx = allIndex;
+        render();
+      }
+    }
+
+    function toggleNotes() {
+      document.getElementById('notes-drawer').classList.toggle('open');
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+      else if (e.key === 'n' || e.key === 'N') { toggleNotes(); }
+      else if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>

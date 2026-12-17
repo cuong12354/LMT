@@ -210,6 +210,14 @@ public class UsersController : ControllerBase
             _db.Notifications.RemoveRange(userNotifs);
         }
 
+        var userChats = await _db.ChatMessages
+            .Where(c => c.CustomerId == id || c.SenderId == id)
+            .ToListAsync();
+        if (userChats.Count > 0)
+        {
+            _db.ChatMessages.RemoveRange(userChats);
+        }
+
         _db.Users.Remove(user);
         await _db.SaveChangesAsync();
         return Ok(new { message = $"Đã xóa tài khoản {user.Username}." });

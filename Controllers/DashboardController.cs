@@ -13,13 +13,36 @@ namespace MeetingRoomBooking.Controllers;
 public class DashboardController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly ConnectedClientTracker _tracker;
 
-    public DashboardController(AppDbContext db)
+    public DashboardController(AppDbContext db, ConnectedClientTracker tracker)
     {
         _db = db;
+        _tracker = tracker;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    [HttpGet("network-status")]
+    public ActionResult GetNetworkStatus()
+    {
+        var port = HttpContext.Connection.LocalPort > 0 ? HttpContext.Connection.LocalPort : 5080;
+        var snapshot = _tracker.GetSnapshot(port);
+
+        if (User.IsInRole("Customer"))
+        {
+            return Ok(new
+            {
+                serverHostName = snapshot.ServerHostName,
+                serverLanUrls = snapshot.ServerLanUrls,
+                totalConnections = snapshot.TotalConnections,
+                distinctIpCount = snapshot.DistinctIpCount,
+                clients = Array.Empty<object>()
+            });
+        }
+
+        return Ok(snapshot);
+    }
 
     [HttpGet("summary")]
     public async Task<ActionResult> GetSummary()

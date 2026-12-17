@@ -8,11 +8,22 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Database (SQL Server - Database LMT)
+// Database (SQL Server by default; SQLite when DatabaseProvider=Sqlite in Development)
+var dbProvider = builder.Configuration["DatabaseProvider"] ?? "SqlServer";
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (dbProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+    {
+        options.UseSqlite(builder.Configuration.GetConnectionString("SqliteConnection") ?? "Data Source=LMT.db");
+    }
+    else
+    {
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+    }
+});
 
 // Application services
+builder.Services.AddSingleton<ConnectedClientTracker>();
 builder.Services.AddScoped<JwtService>();
 builder.Services.AddScoped<BookingConflictService>();
 builder.Services.AddScoped<NotificationService>();
@@ -96,6 +107,21 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 app.MapFallbackToFile("index.html");
+
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    var logger = app.Services.GetRequiredService<ILogger<Program>>();
+    var lanUrls = ConnectedClientTracker.GetServerLanUrls(5080);
+    logger.LogInformation("LMT Meeting Server dang chay (Local): http://localhost:5080");
+    if (lanUrls.Count > 0)
+    {
+        logger.LogInformation("Truy cap tu may vat ly khac trong mang LAN: {Urls}", string.Join(" | ", lanUrls));
+    }
+    else
+    {
+        logger.LogWarning("Chua phat hien IP LAN. Kiem tra ket noi Wi-Fi/Ethernet de truy cap tu may khac.");
+    }
+});
 
 app.Run();
 

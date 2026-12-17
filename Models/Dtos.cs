@@ -228,3 +228,34 @@ public record UpdateSettingsRequest(
     [MaxLength(150)] string? SmtpFromEmail
 );
 
+// Chat DTOs
+public record SendChatMessageRequest(
+    int? CustomerId,
+    [Required, MaxLength(1500)] string Content
+);
+
+public record ChatMessageDto(
+    int Id,
+    int CustomerId,
+    string CustomerFullName,
+    int SenderId,
+    string SenderFullName,
+    string SenderRole,
+    string Content,
+    bool IsReadByStaff,
+    bool IsReadByCustomer,
+    DateTime CreatedAt
+);
+
+public record ChatThreadSummaryDto(
+    int CustomerId,
+    string CustomerUsername,
+    string CustomerFullName,
+    string CustomerEmail,
+    string? CustomerDepartment,
+    string LastMessage,
+    string LastSenderRole,
+    DateTime? LastMessageAt,
+    int UnreadCount
+);
+
