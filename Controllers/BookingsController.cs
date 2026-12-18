@@ -17,15 +17,18 @@ public class BookingsController : ControllerBase
     private readonly AppDbContext _db;
     private readonly BookingConflictService _conflictService;
     private readonly NotificationService _notifications;
+    private readonly RoomBookingLockService _roomLocks;
 
     public BookingsController(
         AppDbContext db,
         BookingConflictService conflictService,
-        NotificationService notifications)
+        NotificationService notifications,
+        RoomBookingLockService roomLocks)
     {
         _db = db;
         _conflictService = conflictService;
         _notifications = notifications;
+        _roomLocks = roomLocks;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -118,25 +121,7 @@ public class BookingsController : ControllerBase
         }
 
         var result = await _conflictService.CheckConflictAsync(roomId, startTime, endTime, excludeBookingId, minCapacity);
-        if (CurrentUserRole == "Customer" && result.HasConflict)
-        {
-            var masked = result.ConflictingBookings.Select(c => c with
-            {
-                Title = "Khung giờ đã có lịch đặt",
-                Description = null,
-                Participants = null,
-                RequestedServices = null,
-                UserFullName = "Khách khác",
-                UserDepartment = ""
-            }).ToList();
-
-            return Ok(result with
-            {
-                Message = $"Phòng đã có lịch đặt trong khung giờ {masked[0].StartTime:HH:mm} - {masked[0].EndTime:HH:mm dd/MM/yyyy}. Vui lòng chọn giờ khác hoặc phòng gợi ý bên dưới.",
-                ConflictingBookings = masked
-            });
-        }
-        return Ok(result);
+        return Ok(MaskConflictIfCustomer(result));
     }
 
     [HttpPost]
@@ -164,7 +149,8 @@ public class BookingsController : ControllerBase
             });
         }
 
-        // Serializable transaction prevents race-condition double bookings across concurrent clients
+        // Room lock + Serializable transaction prevents race conditions & SQL deadlocks across concurrent clients
+        await using var roomLock = await _roomLocks.AcquireAsync(request.RoomId);
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
         var conflict = await _conflictService.CheckConflictAsync(
@@ -173,10 +159,11 @@ public class BookingsController : ControllerBase
         if (conflict.HasConflict)
         {
             await tx.RollbackAsync();
+            var safeConflict = MaskConflictIfCustomer(conflict);
             return Conflict(new
             {
-                message = conflict.Message,
-                conflict
+                message = safeConflict.Message,
+                conflict = safeConflict
             });
         }
 
@@ -230,25 +217,7 @@ public class BookingsController : ControllerBase
 
         if (initialStatus == "Pending")
         {
-            var approversQuery = _db.Users
-                .Where(u => u.IsActive && u.Id != CurrentUserId);
-
-            approversQuery = CurrentUserRole == "Manager"
-                ? approversQuery.Where(u => u.Role == "Admin")
-                : approversQuery.Where(u => u.Role == "Admin" || u.Role == "Manager" || u.Role == "Employee");
-
-            var approvers = await approversQuery.Select(u => u.Id).ToListAsync();
-
-            foreach (var approverId in approvers)
-            {
-                await _notifications.SendToUserAsync(
-                    approverId,
-                    "Yêu cầu duyệt đặt phòng họp mới",
-                    $"{CurrentUserFullName} vừa yêu cầu đặt {room.Name} ({room.Code}) cho \"{created.Title}\" ({created.StartTime:HH:mm} - {created.EndTime:HH:mm dd/MM/yyyy}).",
-                    "BookingCreated",
-                    created.Id
-                );
-            }
+            await NotifyApproversForPendingAsync(created, room, isUpdate: false);
         }
 
         await _notifications.BroadcastScheduleChangeAsync("BookingCreated", created.Id, created.RoomId);
@@ -276,6 +245,11 @@ public class BookingsController : ControllerBase
             return BadRequest(new { message = "Không thể chỉnh sửa lịch họp đã bị hủy." });
         }
 
+        if (booking.EndTime < DateTime.Now && CurrentUserRole != "Admin")
+        {
+            return BadRequest(new { message = "Không thể chỉnh sửa lịch họp đã kết thúc." });
+        }
+
         var settings = await _db.SystemSettings.AsNoTracking().FirstOrDefaultAsync() ?? new SystemSetting();
         var validationError = ValidateTimeRange(request.StartTime, request.EndTime, allowPast: CurrentUserRole == "Admin", settings);
         if (validationError is not null)
@@ -298,6 +272,7 @@ public class BookingsController : ControllerBase
             });
         }
 
+        await using var roomLock = await _roomLocks.AcquirePairAsync(booking.RoomId, request.RoomId);
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
         var conflict = await _conflictService.CheckConflictAsync(
@@ -306,10 +281,11 @@ public class BookingsController : ControllerBase
         if (conflict.HasConflict)
         {
             await tx.RollbackAsync();
+            var safeConflict = MaskConflictIfCustomer(conflict);
             return Conflict(new
             {
-                message = conflict.Message,
-                conflict
+                message = safeConflict.Message,
+                conflict = safeConflict
             });
         }
 
@@ -329,7 +305,8 @@ public class BookingsController : ControllerBase
         booking.EndTime = request.EndTime;
         booking.UpdatedAt = DateTime.Now;
 
-        if (ResolveInitialStatus(settings.ApprovalMode) == "Pending")
+        var needsReapproval = ResolveInitialStatus(settings.ApprovalMode) == "Pending";
+        if (needsReapproval)
         {
             booking.Status = "Pending";
         }
@@ -347,10 +324,16 @@ public class BookingsController : ControllerBase
             booking.UserId,
             "Lịch họp đã được cập nhật",
             $"Lịch họp \"{updated.Title}\" đã được cập nhật sang phòng {room.Name} ({room.Code}), thời gian {updated.StartTime:HH:mm} - {updated.EndTime:HH:mm dd/MM/yyyy}" +
-            (booking.UserId != CurrentUserId ? $" (bởi {CurrentUserFullName})." : "."),
+            (booking.UserId != CurrentUserId ? $" (bởi {CurrentUserFullName})." : ".") +
+            (needsReapproval ? " Lịch đã chuyển về trạng thái Chờ duyệt." : ""),
             "BookingUpdated",
             updated.Id
         );
+
+        if (needsReapproval)
+        {
+            await NotifyApproversForPendingAsync(updated, room, isUpdate: true);
+        }
 
         await _notifications.BroadcastScheduleChangeAsync("BookingUpdated", updated.Id, updated.RoomId);
 
@@ -367,7 +350,7 @@ public class BookingsController : ControllerBase
 
         if (booking is null) return NotFound(new { message = "Không tìm thấy lịch họp." });
 
-        var canApproveOrReject = (CurrentUserRole == "Admin" || CurrentUserRole == "Manager" || CurrentUserRole == "Employee")
+        var canApproveOrReject = (CurrentUserRole == "Admin" || CurrentUserRole == "Manager")
                                  && booking.Status == "Pending"
                                  && booking.UserId != CurrentUserId;
 
@@ -379,6 +362,11 @@ public class BookingsController : ControllerBase
         if (booking.Status == "Cancelled")
         {
             return BadRequest(new { message = "Lịch họp này đã được hủy trước đó." });
+        }
+
+        if (booking.EndTime < DateTime.Now && CurrentUserRole != "Admin")
+        {
+            return BadRequest(new { message = "Không thể hủy lịch họp đã kết thúc." });
         }
 
         booking.Status = "Cancelled";
@@ -417,7 +405,7 @@ public class BookingsController : ControllerBase
     }
 
     [HttpPost("{id:int}/approve")]
-    [Authorize(Roles = "Admin,Manager,Employee")]
+    [Authorize(Roles = "Admin,Manager")]
     public async Task<ActionResult<BookingDto>> Approve(int id)
     {
         var booking = await _db.Bookings
@@ -432,21 +420,36 @@ public class BookingsController : ControllerBase
             return BadRequest(new { message = "Chỉ có thể phê duyệt các lịch họp đang ở trạng thái Chờ duyệt." });
         }
 
-        if ((CurrentUserRole == "Manager" || CurrentUserRole == "Employee") && booking.UserId == CurrentUserId)
+        if (CurrentUserRole == "Manager" && booking.UserId == CurrentUserId)
         {
             return StatusCode(403, new { message = "Bạn không thể tự phê duyệt lịch họp của chính mình. Vui lòng chờ Admin phê duyệt." });
         }
+
+        if (booking.Room is null || booking.Room.Status != "Available")
+        {
+            return BadRequest(new { message = "Phòng họp này hiện đang bảo trì, không thể phê duyệt lịch họp." });
+        }
+
+        if (booking.EndTime < DateTime.Now)
+        {
+            return BadRequest(new { message = "Không thể phê duyệt lịch họp đã quá giờ kết thúc." });
+        }
+
+        await using var roomLock = await _roomLocks.AcquireAsync(booking.RoomId);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
         var conflict = await _conflictService.CheckConflictAsync(
             booking.RoomId, booking.StartTime, booking.EndTime, excludeBookingId: id);
         if (conflict.HasConflict)
         {
+            await tx.RollbackAsync();
             return Conflict(new { message = conflict.Message, conflict });
         }
 
         booking.Status = "Confirmed";
         booking.UpdatedAt = DateTime.Now;
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         await _notifications.SendToUserAsync(
             booking.UserId,
@@ -477,6 +480,55 @@ public class BookingsController : ControllerBase
         return Ok(new { message = $"Đã xóa vĩnh viễn lịch họp \"{booking.Title}\"." });
     }
 
+    private ConflictCheckResponse MaskConflictIfCustomer(ConflictCheckResponse result)
+    {
+        if (CurrentUserRole != "Customer" || !result.HasConflict || result.ConflictingBookings.Count == 0)
+        {
+            return result;
+        }
+
+        var masked = result.ConflictingBookings.Select(c => c with
+        {
+            Title = "Khung giờ đã có lịch đặt",
+            Description = null,
+            Participants = null,
+            RequestedServices = null,
+            UserFullName = "Khách khác",
+            UserDepartment = ""
+        }).ToList();
+
+        return result with
+        {
+            Message = $"Phòng đã có lịch đặt trong khung giờ {masked[0].StartTime:HH:mm} - {masked[0].EndTime:HH:mm dd/MM/yyyy}. Vui lòng chọn giờ khác hoặc phòng gợi ý bên dưới.",
+            ConflictingBookings = masked
+        };
+    }
+
+    private async Task NotifyApproversForPendingAsync(Booking booking, MeetingRoom room, bool isUpdate)
+    {
+        var approversQuery = _db.Users
+            .Where(u => u.IsActive && u.Id != CurrentUserId);
+
+        approversQuery = CurrentUserRole == "Manager"
+            ? approversQuery.Where(u => u.Role == "Admin")
+            : approversQuery.Where(u => u.Role == "Admin" || u.Role == "Manager");
+
+        var approvers = await approversQuery.Select(u => u.Id).ToListAsync();
+        var title = isUpdate ? "Yêu cầu duyệt lại lịch họp vừa sửa" : "Yêu cầu duyệt đặt phòng họp mới";
+        var actionText = isUpdate ? "vừa cập nhật và chờ duyệt" : "vừa yêu cầu đặt";
+
+        foreach (var approverId in approvers)
+        {
+            await _notifications.SendToUserAsync(
+                approverId,
+                title,
+                $"{CurrentUserFullName} {actionText} {room.Name} ({room.Code}) cho \"{booking.Title}\" ({booking.StartTime:HH:mm} - {booking.EndTime:HH:mm dd/MM/yyyy}).",
+                isUpdate ? "BookingUpdated" : "BookingCreated",
+                booking.Id
+            );
+        }
+    }
+
     private async Task<(decimal RoomFee, decimal ServiceFee, decimal TotalAmount)> CalculateFeesAsync(
         MeetingRoom room,
         DateTime start,
@@ -490,24 +542,26 @@ public class BookingsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(requestedServicesCsv))
         {
-            var names = requestedServicesCsv
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
+            var allServices = await _db.MeetingServices
+                .AsNoTracking()
+                .ToListAsync();
 
-            if (names.Count > 0)
+            var tokens = requestedServicesCsv.Contains('|')
+                ? requestedServicesCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : null;
+
+            foreach (var svc in allServices)
             {
-                var matchedServices = await _db.MeetingServices
-                    .AsNoTracking()
-                    .Where(s => names.Contains(s.Name))
-                    .ToListAsync();
+                var matched = tokens is not null
+                    ? tokens.Contains(svc.Name)
+                    : requestedServicesCsv.Contains(svc.Name, StringComparison.OrdinalIgnoreCase);
 
-                foreach (var svc in matchedServices)
-                {
-                    if (svc.Price <= 0) continue;
-                    var perPerson = !string.IsNullOrWhiteSpace(svc.PriceInfo) &&
-                                    svc.PriceInfo.Contains("người", StringComparison.OrdinalIgnoreCase);
-                    serviceFee += perPerson ? svc.Price * Math.Max(1, attendeesCount) : svc.Price;
-                }
+                if (!matched || svc.Price <= 0) continue;
+
+                var perPerson = !string.IsNullOrWhiteSpace(svc.PriceInfo) &&
+                                svc.PriceInfo.Contains("người", StringComparison.OrdinalIgnoreCase);
+                serviceFee += perPerson ? svc.Price * Math.Max(1, attendeesCount) : svc.Price;
             }
         }
 
@@ -533,6 +587,11 @@ public class BookingsController : ControllerBase
         if (end <= start)
         {
             return "Thời gian kết thúc phải sau thời gian bắt đầu.";
+        }
+
+        if (start.Date != end.Date)
+        {
+            return "Một lịch họp phải bắt đầu và kết thúc trong cùng một ngày.";
         }
 
         var duration = end - start;

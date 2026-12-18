@@ -45,6 +45,7 @@ public class DashboardController : ControllerBase
     }
 
     [HttpGet("summary")]
+    [Authorize(Roles = "Admin,Manager,Employee")]
     public async Task<ActionResult> GetSummary()
     {
         var now = DateTime.Now;

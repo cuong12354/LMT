@@ -70,7 +70,9 @@ Console và trang Tổng quan sẽ hiển thị địa chỉ IPv4 LAN của Máy
   - Máy 2 lập tức nhận thông báo Toast real-time **"Lịch họp đã được phê duyệt"** qua SignalR.
   - Trạng thái vé đặt phòng bên Máy 2 tự động đổi từ **`Chờ duyệt`** sang **`Đã xác nhận`** mà không cần tải lại trang.
 
-### Bước 5 — Xem doanh thu & Cài đặt No-Code (45 giây)
-- Trên **Máy 1 (Admin)**:
+### Bước 5 — Tư vấn trực tiếp (Live Chat) & Cài đặt No-Code (60 giây)
+- **Trên Máy 2 (Khách hàng)**: Bấm nút nổi **`💬 Tư vấn trực tiếp`** ở góc dưới phải (hoặc trên menu), chọn câu gợi ý hỏi về phòng họp/Teabreak và gửi.
+- **Trên Máy 1 (Admin / Nhân viên)**: Mở mục **`Tư vấn khách hàng`** ở Sidebar (thấy badge đỏ tin nhắn mới), bấm chọn khách hàng vừa nhắn và trả lời bằng 1 click mẫu câu → **Máy 2 nhận phản hồi ngay lập tức theo thời gian thực**.
+- **Trên Máy 1 (Admin)**:
   - Chỉ **Biểu đồ doanh thu 6 tháng** & **Doanh thu theo phòng** vừa cộng thêm tiền của lịch mới duyệt.
   - Mở **Cài đặt trang web (No-Code)**: thêm một dòng thông báo toàn công ty vào *Banner thông báo* và lưu → ngay lập tức banner xuất hiện đồng bộ trên cả Máy 1 và Máy 2 qua SignalR (`SettingsChanged`).

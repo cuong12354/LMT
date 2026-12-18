@@ -245,7 +245,7 @@
         <div class="slide-body">
           <div class="toc-list">
             <div class="toc-row" onclick="jumpToSlide(2)"><span class="toc-no">01</span><div><strong>Giới thiệu đề tài &amp; Công nghệ phát triển</strong><div style="font-size:12px;color:var(--muted)">Bài toán thực tế, mục tiêu, phạm vi và stack ASP.NET Core 10 + SQL Server</div></div><span class="toc-pill">Tài liệu ĐACS</span></div>
-            <div class="toc-row core" onclick="jumpToSlide(4)"><span class="toc-no">02</span><div><strong>Mô hình kiến trúc &amp; Cơ sở dữ liệu</strong><div style="font-size:12px;color:var(--muted)">Client–Server ≥ 2 máy LAN, RBAC 4 vai trò, 6 bảng DB &amp; chống đặt trùng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
+            <div class="toc-row core" onclick="jumpToSlide(4)"><span class="toc-no">02</span><div><strong>Mô hình kiến trúc &amp; Cơ sở dữ liệu</strong><div style="font-size:12px;color:var(--muted)">Client–Server ≥ 2 máy LAN, RBAC 4 vai trò, 7 bảng DB &amp; chống đặt trùng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
             <div class="toc-row core" onclick="jumpToSlide(7)"><span class="toc-no">03</span><div><strong>Chức năng chính của hệ thống</strong><div style="font-size:12px;color:var(--muted)">Tìm phòng trống, Timeline, Quản trị &amp; Doanh thu, Không gian Nhân viên &amp; Khách hàng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
             <div class="toc-row core" onclick="jumpToSlide(10)"><span class="toc-no">04</span><div><strong>Đánh giá ưu – nhược điểm &amp; Hướng phát triển</strong><div style="font-size:12px;color:var(--muted)">Phân tích khách quan chất lượng kỹ thuật, hạn chế hiện tại và lộ trình mở rộng</div></div><span class="toc-pill">★ Trình bày chính</span></div>
             <div class="toc-row core" onclick="jumpToSlide(12)"><span class="toc-no">05</span><div><strong>Demo trực tiếp trên ≥ 2 máy vật lý</strong><div style="font-size:12px;color:var(--muted)">Máy 1 (Server + Admin) ↔ Máy 2 (Client) giao tiếp SignalR real-time qua mạng LAN</div></div><span class="toc-pill">★ Trình bày chính</span></div>
@@ -295,8 +295,8 @@
         <p class="slide-sub">Nền tảng .NET hiện đại, nhẹ, tối ưu cho giao tiếp thời gian thực trong mạng LAN</p>
         <div class="slide-body">
           <div class="grid-3" style="grid-template-rows:1fr 1fr;">
-            <div class="card"><h3>Backend Web API</h3><p><strong>ASP.NET Core 10 (.NET 10)</strong><br/>8 REST API Controllers, DI, Kestrel lắng nghe <code>0.0.0.0:5080</code> phục vụ đa máy LAN.</p></div>
-            <div class="card teal"><h3>Cơ sở dữ liệu</h3><p><strong>SQL Server + EF Core 10</strong><br/>Code-First gồm 6 bảng trong DB <code>LMT</code>. Dùng Transaction <code>Serializable</code> chống đặt trùng.</p></div>
+            <div class="card"><h3>Backend Web API</h3><p><strong>ASP.NET Core 10 (.NET 10)</strong><br/>9 REST API Controllers, DI, Kestrel lắng nghe <code>0.0.0.0:5080</code> phục vụ đa máy LAN.</p></div>
+            <div class="card teal"><h3>Cơ sở dữ liệu</h3><p><strong>SQL Server / SQLite + EF Core 10</strong><br/>7 bảng trong DB <code>LMT</code>. Dùng <code>RoomBookingLockService</code> + <code>Serializable</code> chống đặt trùng.</p></div>
             <div class="card sky"><h3>Giao tiếp Real-time</h3><p><strong>SignalR Hub (/hubs/notifications)</strong><br/>WebSocket 2 chiều, tự fallback Polling, đóng gói <code>signalr.min.js</code> offline.</p></div>
             <div class="card purple"><h3>Bảo mật &amp; Phân quyền</h3><p><strong>JWT Bearer + BCrypt</strong><br/>HMAC-SHA256 kèm Claims Role/UserId; mật khẩu băm BCrypt.Net-Next.</p></div>
             <div class="card amber"><h3>Giao diện Web SPA</h3><p><strong>HTML5 / CSS3 / Vanilla JS</strong><br/>Không cần build step, hỗ trợ Light/Dark mode, responsive Laptop &amp; Mobile.</p></div>
@@ -329,17 +329,18 @@
                 <h3 style="color:var(--blue)">MÁY CHỦ ỨNG DỤNG (MÁY 1)</h3>
                 <p style="font-weight:700">Kestrel HTTP 0.0.0.0:5080 (Mở Firewall TCP 5080)</p>
               </div>
-              <div class="layer-box"><strong>REST API Controllers (8)</strong><span>Auth, Bookings, Rooms, Services, Users, Dashboard, Notifications, Settings</span></div>
-              <div class="layer-box"><strong>Services &amp; ConnectedClientTracker</strong><span>BookingConflictService • JwtService • NotificationService • Theo dõi IP/thiết bị</span></div>
-              <div class="layer-box"><strong>SignalR Hub (/hubs/notifications)</strong><span>Groups: user-{id}, role-{role}, schedule-updates • Event: ClientsUpdated</span></div>
+              <div class="layer-box"><strong>REST API Controllers (9)</strong><span>Auth, Bookings, Rooms, Services, Users, Dashboard, Notifications, Settings, Chat</span></div>
+              <div class="layer-box"><strong>Services, Room Lock &amp; LAN Tracker</strong><span>BookingConflictService • RoomBookingLockService • JwtService • ConnectedClientTracker</span></div>
+              <div class="layer-box"><strong>SignalR Hub (/hubs/notifications)</strong><span>Groups: user-{id}, role-{role}, schedule-updates • Events: ClientsUpdated, ReceiveChatMessage</span></div>
             </div>
             <div class="card teal" style="justify-content:space-between;">
-              <h3 style="color:var(--teal);text-align:center;">SQL SERVER<br/>DB: LMT</h3>
+              <h3 style="color:var(--teal);text-align:center;">SQL SERVER / SQLite<br/>DB: LMT</h3>
               <div class="db-pill">Users</div>
               <div class="db-pill">MeetingRooms</div>
               <div class="db-pill">Bookings</div>
               <div class="db-pill">MeetingServices</div>
               <div class="db-pill">Notifications</div>
+              <div class="db-pill">ChatMessages</div>
               <div class="db-pill">SystemSettings</div>
             </div>
           </div>
@@ -352,7 +353,7 @@
         <div class="slide-top-bar core"></div>
         <span class="tag core">★ TRÌNH BÀY CHÍNH</span>
         <h2 class="slide-title">Mô hình Phân quyền (RBAC 4 Vai trò) &amp; Cơ sở Dữ liệu</h2>
-        <p class="slide-sub">Phân tách rõ quyền hạn nghiệp vụ và cấu trúc 6 bảng dữ liệu trong DB LMT</p>
+        <p class="slide-sub">Phân tách rõ quyền hạn nghiệp vụ và cấu trúc 7 bảng dữ liệu trong DB LMT</p>
         <div class="slide-body">
           <div class="grid-2" style="grid-template-columns:1.25fr 0.9fr;">
             <div>
@@ -368,13 +369,14 @@
               </table>
             </div>
             <div>
-              <h3 style="margin-bottom:8px;color:var(--teal);font-size:15px;">2. Cấu trúc 6 Bảng (DB: LMT)</h3>
-              <div style="display:grid;gap:8px;">
-                <div class="card teal" style="padding:8px 12px;"><strong>Users</strong><p>Id, Username*, Email*, PasswordHash, Role, IsActive</p></div>
-                <div class="card teal" style="padding:8px 12px;"><strong>MeetingRooms</strong><p>Id, Code*, Name, Capacity, HourlyRate, Status</p></div>
-                <div class="card teal" style="padding:8px 12px;"><strong>Bookings</strong><p>RoomId, UserId, Start/EndTime, RoomFee, ServiceFee, TotalAmount, Status</p></div>
-                <div class="card teal" style="padding:8px 12px;"><strong>MeetingServices &amp; Notifications</strong><p>Dịch vụ đi kèm tính phí + lịch sử thông báo real-time</p></div>
-                <div class="card teal" style="padding:8px 12px;"><strong>SystemSettings</strong><p>Thương hiệu, màu sắc, giờ mở/đóng, ApprovalMode, SMTP</p></div>
+              <h3 style="margin-bottom:8px;color:var(--teal);font-size:15px;">2. Cấu trúc 7 Bảng (DB: LMT)</h3>
+              <div style="display:grid;gap:6px;">
+                <div class="card teal" style="padding:7px 11px;"><strong>Users</strong><p>Id, Username*, Email*, PasswordHash, Role, IsActive</p></div>
+                <div class="card teal" style="padding:7px 11px;"><strong>MeetingRooms</strong><p>Id, Code*, Name, Capacity, HourlyRate, Status</p></div>
+                <div class="card teal" style="padding:7px 11px;"><strong>Bookings</strong><p>RoomId, UserId, Start/EndTime, RoomFee, ServiceFee, TotalAmount, Status</p></div>
+                <div class="card teal" style="padding:7px 11px;"><strong>MeetingServices &amp; Notifications</strong><p>Dịch vụ đi kèm tính phí + lịch sử thông báo real-time</p></div>
+                <div class="card teal" style="padding:7px 11px;"><strong>ChatMessages</strong><p>Id, CustomerId, SenderId, Content, IsReadByStaff/Customer</p></div>
+                <div class="card teal" style="padding:7px 11px;"><strong>SystemSettings</strong><p>Thương hiệu, màu sắc, giờ mở/đóng, ApprovalMode, SMTP</p></div>
               </div>
             </div>
           </div>
@@ -392,7 +394,7 @@
           <div class="grid-4">
             <div class="card"><h3>1. Live Check</h3><p>Debounce 220ms gọi <code>GET /api/bookings/check-conflict</code> kiểm tra giao nhau <code>StartA &lt; EndB &amp;&amp; EndA &gt; StartB</code>.</p></div>
             <div class="card amber"><h3>2. Gợi ý thay thế</h3><p>Tự động liệt kê các phòng <code>Available</code>, đủ sức chứa và trống cùng khung giờ để chọn lại chỉ bằng 1 click.</p></div>
-            <div class="card red"><h3>3. Khóa Serializable</h3><p>POST/PUT bọc trong <code>IsolationLevel.Serializable</code>. Nếu 2 máy gửi đồng thời, máy sau nhận HTTP <code>409 Conflict</code>.</p></div>
+            <div class="card red"><h3>3. Khóa Room + Serializable</h3><p>POST/PUT/Approve bọc <code>RoomBookingLockService</code> theo <code>RoomId</code> + Transaction <code>Serializable</code>, đảm bảo 1 máy 201 và 1 máy <code>409 Conflict</code> (0 deadlock).</p></div>
             <div class="card green"><h3>4. Broadcast SignalR</h3><p>Lưu DB → tạo <code>Notifications</code> → đẩy <code>ReceiveNotification</code> và <code>ScheduleChanged</code> tới mọi máy.</p></div>
           </div>
         </div>
@@ -476,8 +478,8 @@
               <span class="tag core" style="font-size:10px;">Nội bộ công ty</span>
               <h3>Không gian Nhân viên</h3>
               <ul>
-                <li>Workspace riêng hiển thị KPI cá nhân (Sắp tới, Đã duyệt, Chờ duyệt).</li>
-                <li>Thao tác nhanh tìm phòng, đặt lịch 1 click và theo dõi Timeline công ty.</li>
+                <li>Workspace riêng hiển thị KPI cá nhân (Sắp tới, Đã duyệt, Chờ duyệt) &amp; đặt lịch 1 click.</li>
+                <li>Mục <strong>Tư vấn khách hàng</strong>: nhắn tin trực tiếp real-time hỗ trợ khách đặt phòng.</li>
               </ul>
             </div>
             <div class="card teal">
@@ -485,14 +487,14 @@
               <h3>Cổng Khách hàng (Portal)</h3>
               <ul>
                 <li>Layout website đặt phòng riêng: Hero Search Bar, thẻ phòng kèm giá/giờ, vé lịch đặt.</li>
-                <li>Ẩn danh thông tin lịch nội bộ của người khác khi kiểm tra khung giờ bận.</li>
+                <li>Tích hợp nút <strong>Tư vấn trực tiếp</strong> + bảo mật ẩn thông tin nội bộ &amp; API Dashboard.</li>
               </ul>
             </div>
             <div class="card amber">
               <span class="tag" style="background:var(--amber);font-size:10px;">SignalR + DB + SMTP</span>
               <h3>Trung tâm Thông báo</h3>
               <ul>
-                <li>Nhận Toast popup &amp; badge chuông tức thì khi đặt, duyệt, hủy hoặc bảo trì.</li>
+                <li>Nhận Toast popup &amp; badge chuông/chat tức thì khi đặt, duyệt, hủy, nhắn tin hoặc bảo trì.</li>
                 <li>Lưu lịch sử DB và hỗ trợ gửi thêm Email qua SMTP.</li>
               </ul>
             </div>
@@ -512,10 +514,10 @@
             <div class="card green">
               <h3 style="color:var(--green)">✓ ƯU ĐIỂM NỔI BẬT</h3>
               <ul>
-                <li>Kiến trúc Client–Server rõ ràng, kết nối ổn định từ ≥ 2 máy vật lý qua LAN (có IP Monitor &amp; SignalR offline).</li>
-                <li>Chống đặt trùng 2 lớp (Live check + Transaction Serializable) và gợi ý phòng thay thế.</li>
-                <li>Phân quyền 4 vai trò hoàn chỉnh, tách riêng Customer Portal có ẩn danh lịch nội bộ.</li>
-                <li>Tự động tính giá, biểu đồ doanh thu Admin và cấu hình No-Code không cần sửa mã nguồn.</li>
+                <li>Kiến trúc Client–Server rõ ràng, kết nối ổn định từ ≥ 2 máy vật lý qua LAN (IP Monitor &amp; SignalR offline).</li>
+                <li>Chống đặt trùng 2 lớp (<code>RoomBookingLockService</code> + <code>Serializable</code>) đảm bảo 0 deadlock khi đặt đồng thời.</li>
+                <li>Phân quyền 4 vai trò chặt chẽ, kiểm tra <code>IsActive</code> JWT tức thì, ẩn danh lịch nội bộ cho Customer.</li>
+                <li>Tích hợp Live Chat tư vấn trực tuyến Customer ↔ Staff, tính giá tự động, biểu đồ doanh thu &amp; No-Code Settings.</li>
                 <li>SPA nhẹ, nhanh, hỗ trợ Light/Dark mode và hiển thị tốt trên cả Laptop lẫn Điện thoại.</li>
               </ul>
             </div>
@@ -524,7 +526,7 @@
               <ul>
                 <li>Chưa hỗ trợ đặt lịch họp lặp định kỳ (hàng tuần/tháng) và chưa tích hợp thanh toán online.</li>
                 <li>Chạy trong LAN đang dùng HTTP (chưa cấu hình HTTPS/SSL nội bộ) và cần cùng mạng LAN/Hotspot.</li>
-                <li>Chưa có bộ Test tự động; một số chi tiết bảo mật (ẩn API dashboard với Customer, mã hóa SMTP password) cần siết thêm.</li>
+                <li>Mật khẩu SMTP trong DB và <code>Jwt:Key</code> cấu hình còn dạng thuần, cần mã hóa Data Protection khi lên Production.</li>
                 <li>Khởi tạo DB dùng EnsureCreated + SQL tăng dần, chưa dùng EF Core Migrations chuẩn Production.</li>
               </ul>
             </div>
@@ -561,7 +563,7 @@
             <div class="card"><h3>1. Kết nối 2 máy vật lý</h3><p>Máy 1 đăng nhập Admin. Máy 2 vào bằng IP LAN &rarr; Bảng Giám sát LAN trên Máy 1 hiện ngay <strong>"✓ Đã kết nối từ 2 máy vật lý"</strong> kèm 2 IP khác nhau.</p></div>
             <div class="card"><h3>2. Đặt phòng từ Máy 2</h3><p>Máy 2 chọn phòng PH-201 + dịch vụ Teabreak và đặt lịch &rarr; Máy 1 lập tức bật Toast &amp; Chuông báo có yêu cầu Chờ duyệt.</p></div>
             <div class="card"><h3>3. Chứng minh Chặn đặt trùng</h3><p>Máy 1 thử đặt trùng khung giờ vừa tạo tại PH-201 &rarr; Form báo đỏ xung đột + gợi ý phòng trống thay thế; API chặn <code>409 Conflict</code>.</p></div>
-            <div class="card"><h3>4. Duyệt &amp; Đồng bộ Real-time</h3><p>Máy 1 bấm Phê duyệt &rarr; Máy 2 tự đổi trạng thái sang Đã xác nhận + nhận Toast ngay không cần F5; doanh thu &amp; Banner No-Code cập nhật đồng bộ.</p></div>
+            <div class="card"><h3>4. Duyệt, Live Chat &amp; Đồng bộ LAN</h3><p>Máy 1 duyệt &rarr; Máy 2 tự đổi sang Đã xác nhận. Máy 2 nhắn tin <strong>Tư vấn trực tiếp</strong> &rarr; Máy 1 trả lời real-time &amp; Banner No-Code đồng bộ ngay.</p></div>
           </div>
         </div>
         <div class="slide-footer"><span>★ TRỌNG TÂM THUYẾT TRÌNH • LMT MEETING</span><span>Trang 13 / 14</span></div>

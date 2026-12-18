@@ -93,6 +93,8 @@ public class AuthController : ControllerBase
             tryEmail: false
         );
 
+        await _notifications.BroadcastScheduleChangeAsync("CustomerRegistered", 0, 0);
+
         var (token, expiresAt) = _jwt.GenerateToken(user);
         return Ok(new AuthResponse(token, expiresAt, ToUserDto(user)));
     }

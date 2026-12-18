@@ -158,6 +158,11 @@ public class ChatController : ControllerBase
             return NotFound(new { message = "Không tìm thấy tài khoản khách hàng hợp lệ." });
         }
 
+        if (!customer.IsActive)
+        {
+            return BadRequest(new { message = "Tài khoản khách hàng này hiện đang bị khóa." });
+        }
+
         var msg = new ChatMessage
         {
             CustomerId = targetCustomerId,

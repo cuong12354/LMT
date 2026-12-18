@@ -130,7 +130,36 @@
 
   function canModifyBooking(booking) {
     if (!state.user || booking.status === 'Cancelled') return false;
-    return state.user.role === 'Admin' || state.user.role === 'Manager' || booking.userId === state.user.id;
+    if (state.user.role === 'Admin') return true;
+    if (new Date(booking.endTime) < new Date()) return false;
+    return state.user.role === 'Manager' || booking.userId === state.user.id;
+  }
+
+  function getDefaultBookingSlot() {
+    const openHour = Math.max(0, Math.min(22, Number(state.settings?.openHour ?? 7)));
+    const closeHour = Math.max(openHour + 1, Math.min(24, Number(state.settings?.closeHour ?? 20)));
+    const now = new Date();
+    const nextHour = new Date(now.getTime() + 60 * 60 * 1000);
+    nextHour.setMinutes(0, 0, 0);
+
+    let startHour = nextHour.getHours();
+    let targetDate = nextHour;
+
+    if (nextHour.getDate() !== now.getDate() || startHour >= closeHour) {
+      targetDate = new Date(now);
+      targetDate.setDate(targetDate.getDate() + 1);
+      startHour = Math.min(closeHour - 1, Math.max(openHour, 9));
+    } else if (startHour < openHour) {
+      startHour = openHour;
+    }
+
+    const endHour = Math.min(closeHour, startHour + 1);
+    const pad = (n) => String(n).padStart(2, '0');
+    return {
+      date: toDateInputValue(targetDate),
+      start: `${pad(startHour)}:00`,
+      end: `${pad(endHour)}:00`,
+    };
   }
 
   function canApproveBooking(booking) {
@@ -325,10 +354,14 @@
   }
 
   async function loadInitialData() {
-    const todayStr = toDateInputValue(new Date());
-    if ($('find-date')) $('find-date').value = todayStr;
-    if ($('schedule-date')) $('schedule-date').value = todayStr;
-    if ($('cust-find-date')) $('cust-find-date').value = todayStr;
+    const slot = getDefaultBookingSlot();
+    if ($('find-date')) $('find-date').value = slot.date;
+    if ($('find-start')) $('find-start').value = slot.start;
+    if ($('find-end')) $('find-end').value = slot.end;
+    if ($('schedule-date')) $('schedule-date').value = toDateInputValue(new Date());
+    if ($('cust-find-date')) $('cust-find-date').value = slot.date;
+    if ($('cust-find-start')) $('cust-find-start').value = slot.start;
+    if ($('cust-find-end')) $('cust-find-end').value = slot.end;
 
     await Promise.all([loadRooms(), loadServices(), loadNotifications(), loadChatUnreadCount()]);
 
@@ -399,6 +432,9 @@
       conn.on('ScheduleChanged', (evt) => {
         if (evt?.action === 'SettingsChanged') loadPublicSettings();
         if (evt?.action === 'ServiceChanged') loadServices();
+        if (evt?.action === 'CustomerRegistered' && state.user?.role !== 'Customer' && state.currentView === 'chat') {
+          loadStaffChatThreads();
+        }
         if (state.user?.role === 'Customer') {
           loadRooms().then(() => {
             renderCustomerRoomsGallery();
@@ -650,7 +686,7 @@
             </div>
             <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
               <button class="btn btn-success btn-sm" onclick="window.__approveBooking(${b.id})">Phê duyệt</button>
-              <button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Từ chối</button>
+              <button class="btn btn-outline btn-sm" style="color:var(--danger)" data-cancel-booking="${b.id}" data-title="${esc(b.title)}">Từ chối</button>
             </div>
           </div>
         `).join('');
@@ -879,7 +915,7 @@
             ${isAdmin ? `
               <div style="display:flex;gap:6px;">
                 <button class="btn btn-outline btn-sm" onclick="window.__editRoom(${r.id})">Sửa</button>
-                <button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__deleteRoom(${r.id}, '${esc(r.name)}')">Xóa</button>
+                <button class="btn btn-outline btn-sm" style="color:var(--danger)" data-delete-room="${r.id}" data-name="${esc(r.name)}">Xóa</button>
               </div>
             ` : ''}
           </div>
@@ -1098,8 +1134,8 @@
             <button class="btn btn-outline btn-sm" onclick="window.__openBookingDetail(${b.id})">Chi tiết</button>
             ${canApproveBooking(b) ? `<button class="btn btn-success btn-sm" onclick="window.__approveBooking(${b.id})">Duyệt</button>` : ''}
             ${canModifyBooking(b) ? `<button class="btn btn-outline btn-sm" onclick="window.__editBooking(${b.id})">Sửa</button>` : ''}
-            ${canModifyBooking(b) || canApproveBooking(b) ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Hủy</button>` : ''}
-            ${state.user?.role === 'Admin' ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__deleteBooking(${b.id}, '${esc(b.title)}')">Xóa</button>` : ''}
+            ${canModifyBooking(b) || canApproveBooking(b) ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" data-cancel-booking="${b.id}" data-title="${esc(b.title)}">Hủy</button>` : ''}
+            ${state.user?.role === 'Admin' ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" data-delete-booking="${b.id}" data-title="${esc(b.title)}">Xóa</button>` : ''}
           </div>
         </td>
       </tr>
@@ -1146,7 +1182,7 @@
           ${isAdmin ? `
             <div style="display:flex;gap:6px;">
               <button class="btn btn-outline btn-sm" onclick="window.__editService(${s.id})">Sửa</button>
-              <button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__deleteService(${s.id}, '${esc(s.name)}')">Xóa</button>
+              <button class="btn btn-outline btn-sm" style="color:var(--danger)" data-delete-service="${s.id}" data-name="${esc(s.name)}">Xóa</button>
             </div>
           ` : ''}
         </div>
@@ -1157,9 +1193,11 @@
   function renderBookingServicesPicker(selectedCsv = '') {
     const picker = $('booking-services-picker');
     if (!picker) return;
-    const selectedSet = new Set(
-      (selectedCsv || '').split(',').map((s) => s.trim()).filter(Boolean)
-    );
+    const raw = selectedCsv || '';
+    const pipeSet = raw.includes('|')
+      ? new Set(raw.split('|').map((s) => s.trim()).filter(Boolean))
+      : null;
+
     const activeServices = state.services.filter((s) => s.isActive);
     if (!activeServices.length) {
       picker.innerHTML = '<span class="muted">Hiện chưa có dịch vụ đi kèm nào được bật.</span>';
@@ -1167,7 +1205,9 @@
     }
 
     picker.innerHTML = activeServices.map((s) => {
-      const checked = selectedSet.has(s.name);
+      const checked = pipeSet
+        ? pipeSet.has(s.name)
+        : raw.toLowerCase().includes(s.name.toLowerCase());
       return `
         <label class="service-chip ${checked ? 'checked' : ''}">
           <input type="checkbox" value="${esc(s.name)}" ${checked ? 'checked' : ''} onchange="this.parentElement.classList.toggle('checked', this.checked); window.__recalcCost && window.__recalcCost();" />
@@ -1181,7 +1221,7 @@
   function getSelectedBookingServices() {
     return Array.from(document.querySelectorAll('#booking-services-picker input[type="checkbox"]:checked'))
       .map((cb) => cb.value)
-      .join(', ');
+      .join(' | ');
   }
 
   // ---------- System Settings (Admin No-Code) ----------
@@ -1225,22 +1265,27 @@
     $('btn-save-booking').textContent = isEdit ? 'Lưu thay đổi' : 'Xác nhận đặt phòng';
     $('booking-id').value = preset.id || '';
 
-    const now = new Date();
-    const nextHour = new Date(now.getTime() + 60 * 60 * 1000);
-    nextHour.setMinutes(0, 0, 0);
-    const endDefault = new Date(nextHour.getTime() + 60 * 60 * 1000);
+    const slot = getDefaultBookingSlot();
 
     $('booking-title').value = preset.title || '';
     $('booking-attendees').value = preset.attendeesCount || 5;
     $('booking-participants').value = preset.participants || '';
     $('booking-desc').value = preset.description || '';
     renderBookingServicesPicker(preset.requestedServices || '');
-    $('booking-date').value = preset.date || toDateInputValue(nextHour);
-    $('booking-start').value = preset.start || toTimeInputValue(nextHour);
-    $('booking-end').value = preset.end || toTimeInputValue(endDefault);
+    $('booking-date').value = preset.date || slot.date;
+    $('booking-start').value = preset.start || slot.start;
+    $('booking-end').value = preset.end || slot.end;
 
     const firstAvail = state.rooms.find((r) => r.status === 'Available');
-    $('booking-room').value = preset.roomId || (firstAvail ? firstAvail.id : '');
+    const selectedRoomId = preset.roomId || (firstAvail ? firstAvail.id : '');
+    const selectedRoom = state.rooms.find((r) => r.id === Number(selectedRoomId));
+    if (selectedRoom && selectedRoom.status !== 'Available') {
+      $('booking-room').value = firstAvail ? firstAvail.id : '';
+      $('booking-form-error').textContent = `Phòng ${selectedRoom.name} đang bảo trì. Hệ thống đã chọn gợi ý phòng trống khả dụng, bạn có thể đổi sang phòng khác.`;
+      $('booking-form-error').classList.remove('hidden');
+    } else {
+      $('booking-room').value = selectedRoomId;
+    }
 
     openModal('modal-booking');
     triggerConflictCheck();
@@ -1372,10 +1417,12 @@
       }
       if (canModifyBooking(b)) {
         actions.push(`<button class="btn btn-primary" onclick="document.getElementById('modal-booking-detail').classList.add('hidden'); window.__editBooking(${b.id})">Sửa lịch</button>`);
-        actions.push(`<button class="btn btn-danger" onclick="document.getElementById('modal-booking-detail').classList.add('hidden'); window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Hủy lịch</button>`);
+        actions.push(`<button class="btn btn-danger" data-close-modal="modal-booking-detail" data-cancel-booking="${b.id}" data-title="${esc(b.title)}">Hủy lịch</button>`);
+      } else if (canApproveBooking(b)) {
+        actions.push(`<button class="btn btn-danger" data-close-modal="modal-booking-detail" data-cancel-booking="${b.id}" data-title="${esc(b.title)}">Từ chối lịch</button>`);
       }
       if (state.user?.role === 'Admin') {
-        actions.push(`<button class="btn btn-outline" style="color:var(--danger)" onclick="document.getElementById('modal-booking-detail').classList.add('hidden'); window.__deleteBooking(${b.id}, '${esc(b.title)}')">Xóa vĩnh viễn</button>`);
+        actions.push(`<button class="btn btn-outline" style="color:var(--danger)" data-close-modal="modal-booking-detail" data-delete-booking="${b.id}" data-title="${esc(b.title)}">Xóa vĩnh viễn</button>`);
       }
       $('booking-detail-footer').innerHTML = actions.join('');
       openModal('modal-booking-detail');
@@ -1734,8 +1781,8 @@
         </div>
         <div class="cust-ticket-actions">
           <button class="btn btn-outline btn-sm" onclick="window.__openBookingDetail(${b.id})">Chi tiết</button>
-          ${b.status !== 'Cancelled' ? `<button class="btn btn-outline btn-sm" onclick="window.__editBooking(${b.id})">Chỉnh sửa</button>` : ''}
-          ${b.status !== 'Cancelled' ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" onclick="window.__openCancelBooking(${b.id}, '${esc(b.title)}')">Hủy lịch</button>` : ''}
+          ${canModifyBooking(b) ? `<button class="btn btn-outline btn-sm" onclick="window.__editBooking(${b.id})">Chỉnh sửa</button>` : ''}
+          ${canModifyBooking(b) ? `<button class="btn btn-outline btn-sm" style="color:var(--danger)" data-cancel-booking="${b.id}" data-title="${esc(b.title)}">Hủy lịch</button>` : ''}
         </div>
       </div>
     `).join('');
@@ -2572,6 +2619,27 @@
       const delBtn = e.target.closest('[data-delete-user]');
       if (delBtn) {
         window.__deleteUser(Number(delBtn.dataset.deleteUser), delBtn.dataset.deleteUsername || '');
+        return;
+      }
+      const cancelBookingBtn = e.target.closest('[data-cancel-booking]');
+      if (cancelBookingBtn) {
+        e.stopPropagation();
+        window.__openCancelBooking(Number(cancelBookingBtn.dataset.cancelBooking), cancelBookingBtn.dataset.title || '');
+        return;
+      }
+      const delBookingBtn = e.target.closest('[data-delete-booking]');
+      if (delBookingBtn) {
+        window.__deleteBooking(Number(delBookingBtn.dataset.deleteBooking), delBookingBtn.dataset.title || '');
+        return;
+      }
+      const delRoomBtn = e.target.closest('[data-delete-room]');
+      if (delRoomBtn) {
+        window.__deleteRoom(Number(delRoomBtn.dataset.deleteRoom), delRoomBtn.dataset.name || '');
+        return;
+      }
+      const delServiceBtn = e.target.closest('[data-delete-service]');
+      if (delServiceBtn) {
+        window.__deleteService(Number(delServiceBtn.dataset.deleteService), delServiceBtn.dataset.name || '');
       }
     });
 
@@ -2698,8 +2766,10 @@
         e.preventDefault();
         if (!state.activeChatCustomerId) return;
         const input = $('staff-chat-input');
+        const sendBtn = $('btn-staff-chat-send');
         const text = input.value.trim();
-        if (!text) return;
+        if (!text || sendBtn.disabled) return;
+        sendBtn.disabled = true;
         try {
           input.value = '';
           const msg = await sendChatMessage(text, state.activeChatCustomerId);
@@ -2709,7 +2779,11 @@
           }
           await loadStaffChatThreads();
         } catch (err) {
+          input.value = text;
           showToast('Gửi tin nhắn thất bại', err.message, 'error');
+        } finally {
+          sendBtn.disabled = false;
+          input.focus();
         }
       });
     }
@@ -2731,8 +2805,10 @@
       $('cust-chat-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = $('cust-chat-input');
+        const sendBtn = $('btn-cust-chat-send');
         const text = input.value.trim();
-        if (!text) return;
+        if (!text || sendBtn.disabled) return;
+        sendBtn.disabled = true;
         try {
           input.value = '';
           const msg = await sendChatMessage(text);
@@ -2741,7 +2817,11 @@
             renderChatMessages('cust-chat-messages', state.chatMessages);
           }
         } catch (err) {
+          input.value = text;
           showToast('Gửi tin nhắn thất bại', err.message, 'error');
+        } finally {
+          sendBtn.disabled = false;
+          input.focus();
         }
       });
     }

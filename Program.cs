@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using MeetingRoomBooking.Data;
 using MeetingRoomBooking.Hubs;
@@ -24,6 +25,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 // Application services
 builder.Services.AddSingleton<ConnectedClientTracker>();
+builder.Services.AddSingleton<RoomBookingLockService>();
 builder.Services.AddScoped<JwtService>();
 builder.Services.AddScoped<BookingConflictService>();
 builder.Services.AddScoped<NotificationService>();
@@ -63,6 +65,34 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     context.Token = accessToken;
                 }
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                var idStr = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenRole = context.Principal?.FindFirstValue(ClaimTypes.Role);
+                if (!int.TryParse(idStr, out var userId))
+                {
+                    context.Fail("Token không hợp lệ.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var user = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => new { u.IsActive, u.Role })
+                    .FirstOrDefaultAsync();
+
+                if (user is null || !user.IsActive)
+                {
+                    context.Fail("Tài khoản đã bị khóa hoặc không còn tồn tại.");
+                    return;
+                }
+
+                if (!string.Equals(user.Role, tokenRole, StringComparison.Ordinal))
+                {
+                    context.Fail("Phân quyền tài khoản đã thay đổi, vui lòng đăng nhập lại.");
+                }
             }
         };
     });
